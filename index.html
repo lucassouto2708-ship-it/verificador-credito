@@ -324,7 +324,7 @@ details[open] summary{margin-bottom:10px}
 <section class="panel" aria-labelledby="h-232">
   <div class="panel-h"><span class="code">2.3.2</span><h2 id="h-232">Superávit financeiro</h2><span class="ref">art. 43 da Lei 4.320/64</span></div>
   <div class="panel-b">
-    <p class="desc">Informe o superávit financeiro de cada fonte apurado no balanço do exercício anterior. Fontes sem valor ficam como "não informado".</p>
+    <p class="desc">O superávit de cada fonte vem do <b>Quadro do Superávit/Déficit Financeiro</b> do Balanço Patrimonial do exercício anterior (SICOM: Balanços, Demonstrativos → Demonstrações Contábeis Informadas → Balanço Patrimonial). Sem o quadro, digite os valores. Um valor digitado substitui o do quadro; apague o campo para voltar ao valor do quadro.</p>
     <div class="tw"><table id="t232"></table></div>
   </div>
 </section>
@@ -630,13 +630,14 @@ function header(rows){
 }
 function detect(rows){
   const top=rows.slice(0,15).flat().map(String).join(' | ');
+  if(/Quadro do Super[áa]vit/i.test(top))return 'sup';
   if(/Comparativo da Receita Prevista com a Realizada/i.test(top))return 'rec';
   if(/Comparativo da Despesa Fixada com a Executada/i.test(top))return 'desp';
   if(/Decretos de Altera/i.test(top))return 'dec';
   if(/Receita Prevista/i.test(top))return 'prev';
   return null;
 }
-const NOMES={rec:'Comparativo da Receita',desp:'Comparativo da Despesa',dec:'Decretos de Alterações',prev:'Receita Prevista (não usado)'};
+const NOMES={sup:'Superávit Financeiro (Balanço)',rec:'Comparativo da Receita',desp:'Comparativo da Despesa',dec:'Decretos de Alterações',prev:'Receita Prevista (não usado)'};
 
 async function handle(files){
   for(const f of files){
@@ -646,6 +647,10 @@ async function handle(files){
       const rows=rowsOf(wb),t=detect(rows);
       if(!t){S['?'+f.name]={file:f.name,err:'formato não reconhecido'};continue}
       S[t]={file:f.name,rows,h:header(rows)};
+      if(t==='sup'){
+        S.sup.map=parseSup(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}));
+        inputs.sup={};save();
+      }
     }catch(e){S['?'+f.name]={file:f.name,err:e.message}}
   }
   render();
@@ -660,6 +665,19 @@ function parseRec(rows){
     const f=m[1];nome[f]=m[2];prev[f]=(prev[f]||0)+num(v[1]);real[f]=(real[f]||0)+num(v[4]);
   }
   return{prev,real,nome};
+}
+// Quadro do Superávit/Déficit Financeiro (Balanço Patrimonial do exercício anterior):
+// a fonte "500.000" de 2025 corresponde à fonte "2.500.000" (exercícios anteriores) em 2026.
+function parseSup(raw){
+  let col=-1;const map={};
+  for(const r of raw){
+    if(col<0){const j=r.findIndex(x=>x!=null&&String(x).trim()==='Exercício Atual');if(j>=0)col=j;continue}
+    for(const x of r){
+      const m=String(x??'').trim().match(/^(?:\d\.)?(\d{3}\.\d{3})\s*-/);
+      if(m){map['2.'+m[1]]=num(r[col]??0);break}
+    }
+  }
+  return map;
 }
 function parseDesp(rows){
   const lv=['Órgao','Unid.','Função','Subfunção','Programa','Ação','Subação','Nat. Desp.'];
@@ -700,7 +718,7 @@ let last231=[];
 
 function render(){
   const fl=document.getElementById('files');
-  fl.innerHTML=['dec','rec','desp'].map(t=>`<div class="file ${S[t]?'ok':''}"><div class="st"><i class="dot"></i>${NOMES[t]}</div>${S[t]?S[t].file:'<span class="note">aguardando</span>'}</div>`).join('')
+  fl.innerHTML=['dec','rec','desp','sup'].map(t=>`<div class="file ${S[t]?'ok':''}"><div class="st"><i class="dot"></i>${NOMES[t]}</div>${S[t]?S[t].file:`<span class="note">${t==='sup'?'opcional · exercício anterior':'aguardando'}</span>`}</div>`).join('')
     +Object.keys(S).filter(k=>k[0]==='?'||k==='prev').map(k=>`<div class="file ${S[k].err?'err':''}"><div class="st"><i class="dot"></i>${S[k].file}</div><span class="note">${S[k].err||NOMES[k]}</span></div>`).join('');
   if(!(S.dec&&S.rec&&S.desp)){document.getElementById('out').classList.add('hide');return}
   document.getElementById('out').classList.remove('hide');
@@ -714,6 +732,8 @@ function render(){
   const avisos=[];
   const hs=[h,hr,hd].map(x=>x.mun+'|'+x.ex+'|'+x.per);
   if(new Set(hs).size>1)avisos.push('As planilhas não são do mesmo município/exercício/período. Confira os arquivos.');
+  if(S.sup&&S.sup.h.ex&&h.ex&&parseInt(S.sup.h.ex)!==parseInt(h.ex)-1)avisos.push(`O quadro do superávit é de ${S.sup.h.ex}; deveria ser do exercício anterior (${parseInt(h.ex)-1}).`);
+  if(S.sup&&S.sup.h.mun&&h.mun&&S.sup.h.mun!==h.mun)avisos.push('O quadro do superávit é de outro município.');
   const somaDec=decs.reduce((a,d)=>a+d.valor,0);
   document.getElementById('meta').innerHTML=
     `<span>Município: <b>${h.mun||'-'}</b></span><span>Exercício: <b>${h.ex||'-'}</b></span><span>Período: <b>${h.per||hr.per||'-'}</b> (${meses} meses)</span><span>Histórico das remessas: <b>${h.hist||'-'}</b></span><span>Decretos lidos: <b>${decs.length}</b> · R$ ${fmt(somaDec)}</span>`
@@ -741,13 +761,18 @@ function render(){
 
   // ---- 2.3.2
   const sf=Object.keys(Bsup).sort();let Gsup=0,faltaSup=0;
+  const SM=S.sup?S.sup.map:null;
   const r232=sf.map(f=>{
-    const b=Bsup[f],D=P.D[f]||0,E=P.E[f]||0,F=D-E,sv=inputs.sup[f];
-    if(sv===undefined||sv===''){faltaSup++;return{f,b,D,E,F,sv:'',C:null,G:null}}
-    const C=Math.max(0,b-Math.max(num(sv),0)),G=Math.max(0,Math.min(C-F,E));Gsup+=G;return{f,b,D,E,F,sv,C,G};
+    const b=Bsup[f],D=P.D[f]||0,E=P.E[f]||0,F=D-E,dig=inputs.sup[f];
+    let sv,orig;
+    if(dig!==undefined&&dig!==''){sv=dig;orig='digitado'}
+    else if(SM){sv=f in SM?fmt(SM[f]):'0,00';orig=f in SM?'balanço':'fora do quadro'}
+    else{faltaSup++;return{f,b,D,E,F,sv:'',C:null,G:null,saldo:null,orig:''}}
+    const A=num(sv),C=Math.max(0,b-Math.max(A,0)),G=Math.max(0,Math.min(C-F,E));Gsup+=G;return{f,b,D,E,F,sv,C,G,saldo:A-b,orig};
   });
-  document.getElementById('t232').innerHTML=th([['Fonte','l'],['Descrição','l'],['Superávit do exercício anterior'],['Créd. por superávit (B)'],['Sem recurso (C)'],['Empenhado (E)'],['Saldo (F)'],['Irregular (G)']])
-    +'<tbody>'+r232.map(r=>`<tr class="${r.G>0.005?'bad':r.C>0.005?'warn':''}"><td>${r.f}</td><td class="nome" title="${nome(r.f)}">${nome(r.f)}</td><td><input type="text" inputmode="decimal" data-sup="${r.f}" value="${r.sv}" placeholder="não informado"></td><td>${fmt(r.b)}</td><td>${r.C===null?'—':fmt(r.C)}</td><td>${fmt(r.E)}</td><td>${fmt(r.F)}</td><td><b>${r.G===null?'—':fmt(r.G)}</b></td></tr>`).join('')+'</tbody>';
+  const ORIG={'balanço':'<span class="note">balanço</span>','digitado':'<span class="badge b-warn">digitado</span>','fora do quadro':'<span class="badge b-bad">sem superávit no quadro</span>'};
+  document.getElementById('t232').innerHTML=th([['Fonte','l'],['Descrição','l'],['Superávit do exercício anterior (A)'],['Origem','l'],['Créd. por superávit (B)'],['Saldo do superávit (A − B)'],['Sem recurso (C)'],['Empenhado (E)'],['Saldo (F)'],['Irregular (G)']])
+    +'<tbody>'+r232.map(r=>`<tr class="${r.G>0.005?'bad':r.C>0.005?'warn':''}"><td>${r.f}</td><td class="nome" title="${nome(r.f)}">${nome(r.f)}</td><td><input type="text" inputmode="decimal" data-sup="${r.f}" value="${r.sv}" placeholder="não informado"></td><td class="l">${ORIG[r.orig]||''}</td><td>${fmt(r.b)}</td><td>${r.saldo===null?'—':fmt(Math.round(r.saldo*100)/100||0)}</td><td>${r.C===null?'—':fmt(r.C)}</td><td>${fmt(r.E)}</td><td>${fmt(r.F)}</td><td><b>${r.G===null?'—':fmt(r.G)}</b></td></tr>`).join('')+'</tbody>';
   document.querySelectorAll('[data-sup]').forEach(el=>el.onchange=()=>{inputs.sup[el.dataset.sup]=el.value.trim();save();render()});
 
   // ---- 2.1
