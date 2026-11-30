@@ -1,0 +1,15 @@
+# Verificador de Créditos Adicionais
+
+Página estática que reproduz os testes do item 2 (Créditos Orçamentários e Adicionais) do relatório de análise das contas de governo do TCE-MG, a partir das planilhas exportadas do SICOM.
+
+## Como usar
+
+1. No SICOM, exporte em Excel, para o mesmo município e período:
+   - Decretos de Alterações Orçamentárias (UC08)
+   - Comparativo da Receita Prevista com a Realizada (UC06 CompReceita)
+   - Comparativo da Despesa Fixada com a Executada (UC04)
+2. Abra a página e arraste as três planilhas.
+
+Os arquivos são lidos no próprio navegador; nada é enviado a servidor.
+
+**Não faça commit de planilhas de clientes neste repositório.**
