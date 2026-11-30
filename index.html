@@ -216,10 +216,10 @@ details[open] summary{margin-bottom:10px}
 /* ---------- Relatório para impressão (PDF) ---------- */
 @media screen{#print-root{display:none}}
 @page{size:A4 landscape;margin:12mm 12mm 14mm;
-  @bottom-left{content:"Verificador de Créditos Adicionais · Desenvolvido por Lucas Souto";font-family:Inter,system-ui,sans-serif;font-size:8px;color:#9CA3AF}
-  @bottom-right{content:"Página " counter(page) " de " counter(pages);font-family:Inter,system-ui,sans-serif;font-size:8px;color:#9CA3AF}}
+  @bottom-center{content:"Desenvolvido por Lucas Souto";font-family:Inter,system-ui,sans-serif;font-size:7.5px;color:#B8BEC7}}
 @media print{
-  html,body{background:#fff!important}
+  :root,:root[data-theme]{color-scheme:light!important}
+  html,body{background:#fff!important;color:#1F2937}
   body>*:not(#print-root){display:none!important}
   #print-root{display:block;
     --bg:#FFFFFF;--surface:#FFFFFF;--surface-2:#F6F7F9;--ink:#1F2937;--mut:#6B7280;--line:#D9DDE3;--line-2:#E7EAEE;
@@ -263,6 +263,19 @@ details[open] summary{margin-bottom:10px}
 .pr-met p{margin:0 0 5px;break-inside:avoid}
 .pr-fim{text-align:center;font-size:10px;color:var(--pri);margin-top:18px}
 .pr-fim b{font-weight:600;border-bottom:1px solid color-mix(in srgb,var(--pri) 40%,transparent)}
+/* ---------- Fonte detalhada e alertas ---------- */
+td.nome.det{white-space:normal;overflow:visible;text-overflow:clip;min-width:200px;max-width:280px;line-height:1.35}
+td.nome.det .fd{display:block;color:var(--ink)}
+td.nome.det .ft{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
+td.nome.det .ft span{font-size:11px;line-height:16px;padding:0 6px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--line-2);color:var(--mut);white-space:nowrap}
+td.nome.det .ft span.ar{color:var(--pri);background:var(--pri-soft);border-color:color-mix(in srgb,var(--pri) 20%,transparent)}
+td.nome.det .ft span.liv{color:var(--ok);background:var(--ok-soft);border-color:color-mix(in srgb,var(--ok) 20%,transparent)}
+th.ca{color:var(--err)}
+table td.alerta{color:var(--err)!important;font-weight:700;background:color-mix(in srgb,var(--err-soft) 90%,var(--surface))!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--err) 22%,transparent)}
+table td.alerta b{color:inherit}
+table td.zero{color:var(--mut)}
+table td.zero b{font-weight:400}
+@media print{#print-root td.nome.det{min-width:0;max-width:200px}#print-root td.nome.det .ft span{font-size:8px;line-height:12px;padding:0 4px}}
 /* ---------- Assinatura ---------- */
 .cred-top{font-size:13px;color:var(--mut);text-decoration:none;white-space:nowrap;margin-left:6px;
   padding-left:14px;border-left:1px solid var(--line);line-height:28px}
@@ -805,6 +818,24 @@ function confere(R,P,decs){
     ?`<span class="badge b-bad" title="${esc(lista)}">Conferência da leitura: ${falhas.length} de ${t.length} falharam</span>`+falhas.map(x=>`<span class="badge b-bad">${esc(x.txt)}</span>`).join('')
     :`<span class="badge b-ok" title="${esc(lista)}">Leitura conferida: ${t.length} de ${t.length} verificações</span>`;
 }
+// Área do recurso pela classificação de fontes (STN/TCE-MG, a partir de 2023)
+function areaFonte(f){
+  const c=parseInt(String(f).slice(2,5)),g=String(f)[0];let a,livre=false;
+  if(c>=500&&c<=502){a='Recursos livres';livre=true}
+  else if(c>=540&&c<=546)a='Educação · FUNDEB';
+  else if(c>=550&&c<=599)a='Educação';
+  else if(c>=600&&c<=659)a='Saúde';
+  else if(c>=660&&c<=669)a='Assistência social';
+  else if(c>=700&&c<=799)a=({700:'Convênios da União',701:'Convênios do Estado',706:'Transferência especial da União',707:'Transferência da União (LC 173/2020)',708:'Compensação mineral (CFEM)',710:'Transferência especial do Estado',715:'Cultura',716:'Cultura',719:'Cultura (Aldir Blanc)',720:'Royalties de petróleo',749:'Outras vinculações',750:'CIDE',751:'Iluminação pública (COSIP)',752:'Trânsito',755:'Alienação de bens',759:'Fundos'})[c]||'Outras vinculações';
+  else if(c>=800)a='Extraorçamentário / outros';
+  else a='Outros';
+  return{a,livre,ex:g==='1'?'recurso do exercício':g==='2'?'recurso de exercícios anteriores':''};
+}
+function descFonte(f,nome){
+  const x=areaFonte(f);
+  return `<td class="nome det"><span class="fd">${esc(nome||'(sem descrição)')}</span><span class="ft"><span class="ar">${x.a}</span><span class="${x.livre?'liv':''}">${x.livre?'livre':'vinculado'}</span>${x.ex?`<span>${x.ex}</span>`:''}</span></td>`;
+}
+const cAlerta=(v,txt)=>`<td class="${v>0.005?'alerta':'zero'}">${txt}</td>`;
 function th(cols){return '<thead><tr>'+cols.map(c=>`<th class="${c[1]||''}">${c[0]}</th>`).join('')+'</tr></thead>'}
 let last231=[];
 
@@ -847,9 +878,9 @@ function render(){
   last231=rows;
   const vis=rows.filter(r=>r.B||r.G);
   const sum=k=>vis.reduce((a,r)=>a+r[k],0);
-  document.getElementById('t231').innerHTML=th([['Fonte','l'],['Descrição','l'],['Previsão inicial'],[proj?'Arrecadado (projetado)':'Arrecadado'],['Excesso (A)'],['Créd. por excesso (B)'],['Sem recurso (C)'],['Dotação atual. (D)'],['Empenhado (E)'],['Saldo (F)'],['Irregular (G)']])
-    +'<tbody>'+vis.map(r=>`<tr class="${r.G>0.005?'bad':r.C>0.005?'warn':''}"><td>${r.f}</td><td class="nome" title="${r.nome}">${r.nome}</td><td>${fmt(r.prev)}</td><td>${fmt(r.real)}</td><td>${fmt(r.A)}</td><td>${fmt(r.B)}</td><td>${fmt(r.C)}</td><td>${fmt(r.D)}</td><td>${fmt(r.E)}</td><td>${fmt(r.F)}</td><td><b>${fmt(r.G)}</b></td></tr>`).join('')+'</tbody>'
-    +`<tfoot><tr><td>Total</td><td></td><td></td><td></td><td></td><td>${fmt(sum('B'))}</td><td>${fmt(sum('C'))}</td><td></td><td></td><td></td><td>${fmt(sum('G'))}</td></tr></tfoot>`;
+  document.getElementById('t231').innerHTML=th([['Fonte','l'],['Descrição','l'],['Previsão inicial'],[proj?'Arrecadado (projetado)':'Arrecadado'],['Excesso (A)'],['Créd. por excesso (B)'],['Sem recurso (C)','ca'],['Dotação atual. (D)'],['Empenhado (E)'],['Saldo (F)'],['Irregular (G)']])
+    +'<tbody>'+vis.map(r=>`<tr class="${r.G>0.005?'bad':r.C>0.005?'warn':''}"><td>${r.f}</td>${descFonte(r.f,r.nome)}<td>${fmt(r.prev)}</td><td>${fmt(r.real)}</td><td>${fmt(r.A)}</td><td>${fmt(r.B)}</td>${cAlerta(r.C,fmt(r.C))}<td>${fmt(r.D)}</td><td>${fmt(r.E)}</td><td>${fmt(r.F)}</td>${cAlerta(r.G,`<b>${fmt(r.G)}</b>`)}</tr>`).join('')+'</tbody>'
+    +`<tfoot><tr><td>Total</td><td></td><td></td><td></td><td></td><td>${fmt(sum('B'))}</td>${cAlerta(sum('C'),fmt(sum('C')))}<td></td><td></td><td></td>${cAlerta(sum('G'),fmt(sum('G')))}</tr></tfoot>`;
 
   // ---- 2.3.2
   const SM=S.sup?S.sup.map:null;
@@ -863,10 +894,10 @@ function render(){
     const A=num(sv),C=Math.max(0,b-Math.max(A,0)),G=Math.max(0,Math.min(C-F,E));Gsup+=G;return{f,b,D,E,F,sv,A,C,G,saldo:A-b,orig};
   });
   const ORIG={'balanço':'<span class="note">balanço</span>','digitado':'<span class="badge b-warn">digitado</span>','fora do quadro':'<span class="badge b-bad">sem superávit no quadro</span>'};
-  document.getElementById('t232').innerHTML=th([['Fonte','l'],['Descrição','l'],['Superávit do exercício anterior (A)'],['Origem','l'],['Créd. por superávit (B)'],['Saldo do superávit (A − B)'],['Sem recurso (C)'],['Empenhado (E)'],['Saldo (F)'],['Irregular (G)']])
-    +'<tbody>'+r232.map(r=>`<tr class="${r.G>0.005?'bad':r.C>0.005?'warn':''}"><td>${r.f}</td><td class="nome" title="${nome(r.f)}">${nome(r.f)}</td><td><input type="text" inputmode="decimal" data-sup="${r.f}" value="${r.sv}" placeholder="não informado"></td><td class="l">${ORIG[r.orig]||''}</td><td>${fmt(r.b)}</td><td>${r.saldo===null?'—':fmt(Math.round(r.saldo*100)/100||0)}</td><td>${r.C===null?'—':fmt(r.C)}</td><td>${fmt(r.E)}</td><td>${fmt(r.F)}</td><td><b>${r.G===null?'—':fmt(r.G)}</b></td></tr>`).join('')+'</tbody>'
+  document.getElementById('t232').innerHTML=th([['Fonte','l'],['Descrição','l'],['Superávit ano anterior (A)'],['Origem','l'],['Créd. por superávit (B)'],['Sobra do superávit (A − B)'],['Sem recurso (C)','ca'],['Empenhado (E)'],['Saldo (F)'],['Irregular (G)']])
+    +'<tbody>'+r232.map(r=>`<tr class="${r.G>0.005?'bad':r.C>0.005?'warn':''}"><td>${r.f}</td>${descFonte(r.f,nome(r.f))}<td><input type="text" inputmode="decimal" data-sup="${r.f}" value="${r.sv}" placeholder="não informado"></td><td class="l">${ORIG[r.orig]||''}</td><td>${fmt(r.b)}</td><td class="${r.saldo!==null&&r.saldo<-0.005?'alerta':''}">${r.saldo===null?'—':fmt(Math.round(r.saldo*100)/100||0)}</td>${r.C===null?'<td>—</td>':cAlerta(r.C,fmt(r.C))}<td>${fmt(r.E)}</td><td>${fmt(r.F)}</td>${r.G===null?'<td><b>—</b></td>':cAlerta(r.G,`<b>${fmt(r.G)}</b>`)}</tr>`).join('')+'</tbody>'
     +(()=>{const s2=k=>r232.reduce((a,r)=>a+(r[k]||0),0);const temA=r232.some(r=>r.A!=null);
-      return `<tfoot><tr><td>Total</td><td class="l">${r232.length} fonte(s) · ${r232.filter(r=>r.b>0).length} com crédito</td><td>${temA?fmt(s2('A')):'—'}</td><td></td><td>${fmt(s2('b'))}</td><td>${temA?fmt(Math.round(s2('saldo')*100)/100||0):'—'}</td><td>${temA?fmt(s2('C')):'—'}</td><td>${fmt(s2('E'))}</td><td>${fmt(s2('F'))}</td><td>${temA?fmt(s2('G')):'—'}</td></tr></tfoot>`})();
+      return `<tfoot><tr><td>Total</td><td class="l">${r232.length} fonte(s) · ${r232.filter(r=>r.b>0).length} com crédito</td><td>${temA?fmt(s2('A')):'—'}</td><td></td><td>${fmt(s2('b'))}</td><td>${temA?fmt(Math.round(s2('saldo')*100)/100||0):'—'}</td>${temA?cAlerta(s2('C'),fmt(s2('C'))):'<td>—</td>'}<td>${fmt(s2('E'))}</td><td>${fmt(s2('F'))}</td>${temA?cAlerta(s2('G'),fmt(s2('G'))):'<td>—</td>'}</tr></tfoot>`})();
   document.querySelectorAll('[data-sup]').forEach(el=>el.onchange=()=>{inputs.sup[el.dataset.sup]=el.value.trim();save();render()});
 
   // ---- 2.1
@@ -951,8 +982,7 @@ function montarRelatorio(){
   const arqs=['dec','rec','desp','sup'].filter(k=>S[k]).map(k=>`${NOMES[k]}: ${esc(S[k].file)}`).join(' · ');
   const agora=new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
   const anx=ANX.arquivo?document.getElementById('anx-res'):null;
-  root.innerHTML=`<div class="pr-marca"><span>Lucas Souto</span></div>
-  <header class="pr-cab"><div class="t"><span class="mk"><i></i></span><div><h1>Relatório de verificação de créditos adicionais</h1><p>Item 2 do relatório de contas de governo do TCE-MG · dados do SICOM</p></div></div>
+  root.innerHTML=`<header class="pr-cab"><div class="t"><span class="mk"><i></i></span><div><h1>Relatório de verificação de créditos adicionais</h1><p>Item 2 do relatório de contas de governo do TCE-MG · dados do SICOM</p></div></div>
     <div class="d"><b>${esc(X.h.mun||'')}</b><br>Exercício <b>${esc(X.h.ex||'')}</b> · ${esc(X.h.per||'')} (${X.meses} meses)<br>Gerado em ${agora}</div></header>
   <div class="pr-id">
     <div><span>Histórico das remessas</span><b>${esc(X.h.hist||'—')}</b></div>
@@ -980,7 +1010,7 @@ function montarRelatorio(){
     <p><b>2.5</b> Em decretos com redução de dotação (anulação, transposição), o valor reduzido deve estar na mesma fonte do valor suplementado.</p>
     <p><b>Conferência da leitura.</b> Os valores lidos são comparados com os totais impressos nos relatórios e cruzados entre si (decretos × despesa, créditos por excesso × previsão atualizada).</p>
     <p><b>Limites.</b> Com dados parciais do exercício, o resultado de 2.3.1 indica a situação na data das remessas. Regras específicas da LOA ou da LDO que excluam créditos do limite devem ser conferidas no texto das leis.</p></div>`)}
-  <div class="pr-fim">Desenvolvido por <b>Lucas Souto</b></div>`;
+`;
   return true;
 }
 let tituloOriginal=document.title;
