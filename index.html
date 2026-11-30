@@ -204,9 +204,11 @@ details[open] summary{margin-bottom:10px}
 .dl .chkc{text-align:right}
 .trecho{margin-top:8px;font-size:12.5px;color:var(--mut);background:var(--surface-2);border-left:3px solid var(--line);padding:6px 10px;border-radius:0 var(--r-sm) var(--r-sm) 0}
 .texto-loa{white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px;font-family:var(--mono);background:var(--surface-2);padding:10px;border-radius:var(--r);border:1px solid var(--line-2)}
-.loa-col{display:flex;flex-direction:column;gap:10px;align-self:start;position:sticky;top:12px}
-.loa-col .drop{min-height:120px}
-.bloco+.bloco{margin-top:18px;padding-top:14px;border-top:1px solid var(--line-2)}
+.loa-linha{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:14px;align-items:start}
+.loa-linha+.loa-linha{margin-top:14px;padding-top:14px;border-top:1px solid var(--line-2)}
+.loa-linha .drop{min-height:120px}
+.loa-linha .bloco{min-width:0}
+@media (max-width:820px){.loa-linha{grid-template-columns:1fr}}
 .bloco h3{font-size:13px;font-weight:600;margin:0 0 6px;color:var(--ink)}
 .regras{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .regras li{border:1px solid var(--line-2);border-left:3px solid var(--warn);border-radius:var(--r-sm);padding:7px 10px;font-size:13px}
@@ -335,30 +337,28 @@ table td.zero b{font-weight:400}
     </div>
   </div>
   <div class="panel-b hide" id="pn-loa" role="tabpanel" aria-labelledby="tab-loa">
-    <div class="upload">
-      <div class="loa-col">
+    <input id="inp-loa" type="file" accept=".pdf,application/pdf" class="hide">
+    <input id="inp-anx" type="file" accept=".pdf,application/pdf" class="hide">
+    <div class="loa-linha">
       <div id="drop-loa" class="drop" role="button" tabindex="0" aria-describedby="drop-loa-d">
         <span class="drop-t"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>Selecionar LOA</span>
         <span id="drop-loa-d" class="note"><b>Clique</b> ou arraste o PDF da Lei Orçamentária Anual. PDFs digitalizados são lidos por OCR no próprio navegador, o que pode levar alguns segundos.</span>
       </div>
+      <div class="bloco">
+        <h3>Lei orçamentária</h3>
+        <div class="loa-st" id="loa-st" aria-live="polite"><span class="note">Nenhuma LOA carregada. O percentual de suplementação encontrado é aplicado no teste 2.1.</span></div>
+        <div id="loa-res"></div>
+      </div>
+    </div>
+    <div class="loa-linha">
       <div id="drop-anx" class="drop" role="button" tabindex="0" aria-describedby="drop-anx-d">
         <span class="drop-t"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3z"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Selecionar anexos da LOA</span>
         <span id="drop-anx-d" class="note"><b>Clique</b> ou arraste o PDF dos anexos (quadros do sistema contábil). Usa o Anexo 2 (receita) e o Anexo 9 (despesa por função) para conferir com o SICOM.</span>
       </div>
-      </div>
-      <input id="inp-loa" type="file" accept=".pdf,application/pdf" class="hide">
-      <input id="inp-anx" type="file" accept=".pdf,application/pdf" class="hide">
-      <div>
-        <div class="bloco">
-          <h3>Lei orçamentária</h3>
-          <div class="loa-st" id="loa-st" aria-live="polite"><span class="note">Nenhuma LOA carregada. O percentual de suplementação encontrado é aplicado no teste 2.1.</span></div>
-          <div id="loa-res"></div>
-        </div>
-        <div class="bloco">
-          <h3>Anexos da LOA</h3>
-          <div class="loa-st" id="anx-st" aria-live="polite"><span class="note">Nenhum anexo carregado.</span></div>
-          <div id="anx-res"></div>
-        </div>
+      <div class="bloco">
+        <h3>Anexos da LOA</h3>
+        <div class="loa-st" id="anx-st" aria-live="polite"><span class="note">Nenhum anexo carregado.</span></div>
+        <div id="anx-res"></div>
       </div>
     </div>
   </div>
