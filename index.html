@@ -338,6 +338,11 @@ details[open] summary{margin-bottom:10px}
   </div>
 </section>
 
+<section class="panel" aria-labelledby="h-22">
+  <div class="panel-h"><span class="code">2.2</span><h2 id="h-22">Créditos especiais</h2><span class="ref">art. 42 da Lei 4.320/64</span></div>
+  <div class="panel-b"><div id="s22"></div></div>
+</section>
+
 <section class="panel" aria-labelledby="h-24">
   <div class="panel-h"><span class="code">2.4</span><h2 id="h-24">Empenho além da dotação, por fonte</h2><span class="ref">art. 59 da Lei 4.320/64</span></div>
   <div class="panel-b"><div id="s24"></div></div>
@@ -586,16 +591,17 @@ function mostrarLoa(){
   let leiSic=null,baseSic=null,exSic=null;
   if(S.dec){const d=parseDec(S.dec.rows).find(d=>d.lei==='LOA');if(d)leiSic=d.leinum.split(' - ')[0].replace(/\D/g,'');exSic=S.dec.h.ex}
   if(S.rec)baseSic=Object.values(parseRec(S.rec.rows).prev).reduce((a,x)=>a+x,0);
+  let despSic=null;if(S.desp){const t=parseDesp(S.desp.rows).tot;if(t)despSic=t.FX}
   const L=LOA.lei?LOA.lei.replace(/\D/g,''):null;
   const c1=L&&leiSic?L===leiSic:null, c2=LOA.ex&&exSic?LOA.ex===String(exSic).trim():null;
-  const c3=LOA.despesa!=null&&baseSic!=null?Math.abs(LOA.despesa-baseSic)<0.01:null;
+  const c3=LOA.despesa!=null&&despSic!=null?Math.abs(LOA.despesa-despSic)<0.01:null;
   const c4=LOA.receita!=null&&baseSic!=null?Math.abs(LOA.receita-baseSic)<0.01:null;
   const v=x=>x==null?'<span class="note">não encontrado</span>':x;
   el.innerHTML=`<dl class="dl">
     <dt>Lei</dt><dd>${v(LOA.lei?'nº '+LOA.lei+(LOA.dataLei?', de '+LOA.dataLei:''):null)}</dd><div class="chkc">${chk(c1,c1===null?'':c1?'mesma lei dos decretos':'lei diferente dos decretos')}</div>
     <dt>Exercício</dt><dd>${v(LOA.ex)}</dd><div class="chkc">${chk(c2)}</div>
     <dt>Receita estimada</dt><dd>${v(LOA.receita!=null?'R$ '+fmt(LOA.receita):null)}</dd><div class="chkc">${chk(c4,c4===null?'':c4?'igual ao SICOM':'SICOM: R$ '+fmt(baseSic))}</div>
-    <dt>Despesa fixada</dt><dd>${v(LOA.despesa!=null?'R$ '+fmt(LOA.despesa):null)}</dd><div class="chkc">${chk(c3,c3===null?'':c3?'igual ao SICOM':'SICOM: R$ '+fmt(baseSic))}</div>
+    <dt>Despesa fixada</dt><dd>${v(LOA.despesa!=null?'R$ '+fmt(LOA.despesa):null)}</dd><div class="chkc">${chk(c3,c3===null?'':c3?'igual ao SICOM':'SICOM: R$ '+fmt(despSic))}</div>
     <dt>Limite para créditos suplementares</dt><dd>${v(LOA.pct!=null?String(LOA.pct).replace('.',',')+'%':null)}</dd><div class="chkc">${LOA.pct!=null?'<span class="badge b-ok">aplicado no teste 2.1</span>':'<span class="badge b-warn">digite no campo do resumo</span>'}</div>
   </dl>
   ${LOA.trecho?`<div class="trecho">“…${LOA.trecho}…”</div>`:''}
@@ -659,12 +665,13 @@ async function handle(files){
 }
 
 function parseRec(rows){
-  const prev={},real={},nome={};
+  const prev={},real={},nome={},atu={};let tot=null;
   for(const v of rows){
+    if(/^Valor Total da Receita L[íi]quida/i.test(String(v[0]))&&v.length>=5)tot={prev:num(v[1]),atu:num(v[2]),real:num(v[4])};
     if(v.length<5)continue;const m=String(v[0]).match(FONTE);if(!m)continue;
-    const f=m[1];nome[f]=m[2];prev[f]=(prev[f]||0)+num(v[1]);real[f]=(real[f]||0)+num(v[4]);
+    const f=m[1];nome[f]=m[2];prev[f]=(prev[f]||0)+num(v[1]);atu[f]=(atu[f]||0)+num(v[2]);real[f]=(real[f]||0)+num(v[4]);
   }
-  return{prev,real,nome};
+  return{prev,real,nome,atu,tot};
 }
 // Quadro do Superávit/Déficit Financeiro (Balanço Patrimonial do exercício anterior):
 // a fonte "500.000" de 2025 corresponde à fonte "2.500.000" (exercícios anteriores) em 2026.
@@ -675,13 +682,14 @@ function parseSup(raw){
     for(const x of r){
       const m=String(x??'').trim().match(/^(?:\d\.)?(\d{3}\.\d{3})\s*-/);
       if(m){map['2.'+m[1]]=num(r[col]??0);break}
+      if(String(x??'').trim()==='Total'){Object.defineProperty(map,'_total',{value:num(r[col]??0),enumerable:false});break}
     }
   }
   return map;
 }
 function parseDesp(rows){
   const lv=['Órgao','Unid.','Função','Subfunção','Programa','Ação','Subação','Nat. Desp.'];
-  const ctx={},seen=new Set(),D={},E={},nome={};let tot=null;
+  const ctx={},seen=new Set(),D={},E={},nome={},FX={},AC={},RD={};let tot=null;
   for(const v of rows){
     const s=String(v[0]);
     lv.forEach((l,i)=>{if(s.startsWith(l+':')){ctx[l]=s;lv.slice(i+1).forEach(x=>delete ctx[x])}});
@@ -689,10 +697,11 @@ function parseDesp(rows){
       const m=s.slice(11).trim().match(FONTE);if(!m)continue;const f=m[1];nome[f]=m[2];
       const k=lv.map(l=>ctx[l]).join('|')+'|'+f;if(seen.has(k))continue;seen.add(k);
       D[f]=(D[f]||0)+num(v[4]);E[f]=(E[f]||0)+num(v[5]);
+      FX[f]=(FX[f]||0)+num(v[1]);AC[f]=(AC[f]||0)+num(v[2]);RD[f]=(RD[f]||0)+num(v[3]);
     }
-    if(s==='Total'&&v.length>=7)tot={D:num(v[4]),E:num(v[5])};
+    if(s==='Total'&&v.length>=7)tot={D:num(v[4]),E:num(v[5]),FX:num(v[1]),AC:num(v[2]),RD:num(v[3])};
   }
-  return{D,E,nome,tot};
+  return{D,E,nome,tot,FX,AC,RD};
 }
 function parseDec(rows){
   const decs=[];let cur=null,mode=null;
@@ -710,9 +719,34 @@ function parseDec(rows){
     if(s==='Redução'){mode='red';add(cur.red,v[1],v[2]);continue}
     if(/^[12]\.\d{3}\.\d{3}$/.test(s)&&v.length===2)add(cur[mode],s,v[1]);
   }
+  const t=rows.find(v=>v.includes('Total Acréscimo'));
+  decs.totalRelatorio=t?num(t[t.indexOf('Total')+1]):null;
   return decs;
 }
 
+// Conferência da leitura: compara o que a página leu com os totais impressos nos relatórios
+// e cruza relatórios entre si. Se uma célula escorregar de coluna, algum teste falha.
+function confere(R,P,decs){
+  const t=[],soma=o=>Object.values(o).reduce((a,x)=>a+x,0),ig=(a,b)=>a!=null&&b!=null&&Math.abs(a-b)<0.01;
+  const add=(ok,txt)=>t.push({ok,txt});
+  if(decs.totalRelatorio!=null)add(ig(decs.reduce((a,d)=>a+d.valor,0),decs.totalRelatorio),'Decretos: soma lida × total do relatório');
+  let difDec=0;for(const d of decs)if(!ig(soma(d.acr),d.valor))difDec++;add(!difDec,'Decretos: acréscimos por fonte × valor aberto de cada decreto');
+  if(R.tot){add(ig(soma(R.prev),R.tot.prev),'Receita: previsão inicial × total do relatório');add(ig(soma(R.real),R.tot.real),'Receita: realizada × total do relatório');add(ig(soma(R.atu),R.tot.atu),'Receita: previsão atualizada × total do relatório')}
+  if(P.tot){add(ig(soma(P.FX),P.tot.FX),'Despesa: fixada × total');add(ig(soma(P.D),P.tot.D),'Despesa: atualizada × total');add(ig(soma(P.E),P.tot.E),'Despesa: empenhada × total')}
+  const A={},Rd={},B={};for(const d of decs){for(const[f,x]of Object.entries(d.acr)){A[f]=(A[f]||0)+x;if(parseInt(d.origem)===2)B[f]=(B[f]||0)+x}for(const[f,x]of Object.entries(d.red))Rd[f]=(Rd[f]||0)+x}
+  const fs=new Set([...Object.keys(A),...Object.keys(P.AC),...Object.keys(Rd),...Object.keys(P.RD)]);
+  const ruim=[...fs].filter(f=>!ig(A[f]||0,P.AC[f]||0)||!ig(Rd[f]||0,P.RD[f]||0));
+  add(!ruim.length,'Decretos × Comparativo da Despesa: acréscimos e reduções por fonte'+(ruim.length?' ('+ruim.slice(0,4).join(', ')+')':''));
+  const fr=new Set([...Object.keys(B),...Object.keys(R.atu).filter(f=>!ig(R.atu[f],R.prev[f]))]);
+  const ruimR=[...fr].filter(f=>!ig((R.atu[f]||0)-(R.prev[f]||0),B[f]||0));
+  add(!ruimR.length,'Créditos por excesso × aumento da previsão da receita, por fonte'+(ruimR.length?' ('+ruimR.slice(0,4).join(', ')+')':''));
+  if(S.sup&&S.sup.map._total!=null)add(ig(soma(S.sup.map),S.sup.map._total),'Superávit: soma das fontes × total do quadro');
+  const falhas=t.filter(x=>!x.ok);
+  const lista=t.map(x=>(x.ok?'✔ ':'✖ ')+x.txt).join('\n');
+  return falhas.length
+    ?`<span class="badge b-bad" title="${esc(lista)}">Conferência da leitura: ${falhas.length} de ${t.length} falharam</span>`+falhas.map(x=>`<span class="badge b-bad">${esc(x.txt)}</span>`).join('')
+    :`<span class="badge b-ok" title="${esc(lista)}">Leitura conferida: ${t.length} de ${t.length} verificações</span>`;
+}
 function th(cols){return '<thead><tr>'+cols.map(c=>`<th class="${c[1]||''}">${c[0]}</th>`).join('')+'</tr></thead>'}
 let last231=[];
 
@@ -736,15 +770,15 @@ function render(){
   if(S.sup&&S.sup.h.mun&&h.mun&&S.sup.h.mun!==h.mun)avisos.push('O quadro do superávit é de outro município.');
   const somaDec=decs.reduce((a,d)=>a+d.valor,0);
   document.getElementById('meta').innerHTML=
-    `<span>Município: <b>${h.mun||'-'}</b></span><span>Exercício: <b>${h.ex||'-'}</b></span><span>Período: <b>${h.per||hr.per||'-'}</b> (${meses} meses)</span><span>Histórico das remessas: <b>${h.hist||'-'}</b></span><span>Decretos lidos: <b>${decs.length}</b> · R$ ${fmt(somaDec)}</span>`
+    `<span>Município: <b>${h.mun||'-'}</b></span><span>Exercício: <b>${h.ex||'-'}</b></span><span>Período: <b>${h.per||hr.per||'-'}</b> (${meses} meses)</span><span>Histórico das remessas: <b>${h.hist||'-'}</b></span><span>Decretos lidos: <b>${new Set(decs.map(d=>d.num)).size}</b> · R$ ${fmt(somaDec)}</span>${confere(R,P,decs)}`
     +avisos.map(a=>`<span class="badge b-bad">${a}</span>`).join('');
 
   const proj=document.getElementById('proj').checked;
   // ---- 2.3.1
   const B={},Bsup={};
   for(const d of decs)for(const[f,x]of Object.entries(d.acr)){
-    if(d.origem.startsWith('2'))B[f]=(B[f]||0)+x;
-    if(d.origem.startsWith('1'))Bsup[f]=(Bsup[f]||0)+x;
+    if(parseInt(d.origem)===2)B[f]=(B[f]||0)+x;
+    if(parseInt(d.origem)===1)Bsup[f]=(Bsup[f]||0)+x;
   }
   const fontes=[...new Set([...Object.keys(B),...Object.keys(P.D).filter(f=>f[0]==='1')])].sort();
   const rows=fontes.map(f=>{
@@ -776,11 +810,11 @@ function render(){
   document.querySelectorAll('[data-sup]').forEach(el=>el.onchange=()=>{inputs.sup[el.dataset.sup]=el.value.trim();save();render()});
 
   // ---- 2.1
-  const baseLoa=Object.values(R.prev).reduce((a,x)=>a+x,0);
-  const usoLoa=decs.filter(d=>d.tipo.startsWith('1')&&d.lei==='LOA').reduce((a,d)=>a+d.valor,0);
+  const baseLoa=P.tot&&P.tot.FX?P.tot.FX:Object.values(R.prev).reduce((a,x)=>a+x,0);
+  const usoLoa=decs.filter(d=>parseInt(d.tipo)===1&&d.lei==='LOA').reduce((a,d)=>a+d.valor,0);
   const pct=num(document.getElementById('pct').value);
   const lim=pct?baseLoa*pct/100:null;
-  document.getElementById('s21').innerHTML=`<p class="result">Créditos suplementares abertos com base na LOA: <b>R$ ${fmt(usoLoa)}</b> = <b>${(usoLoa/baseLoa*100).toFixed(2).replace('.',',')}%</b> do orçamento (R$ ${fmt(baseLoa)}).
+  document.getElementById('s21').innerHTML=`<p class="result">Créditos suplementares abertos com base na LOA: <b>R$ ${fmt(usoLoa)}</b> = <b>${(usoLoa/baseLoa*100).toFixed(2).replace('.',',')}%</b> da despesa fixada (R$ ${fmt(baseLoa)}).
    ${lim===null?'<span class="badge b-warn">informe o limite % acima</span>':usoLoa<=lim?`<span class="badge b-ok">dentro do limite de ${pct}% (R$ ${fmt(lim)})</span>`:`<span class="badge b-bad">ACIMA do limite de ${pct}% (R$ ${fmt(lim)}) em R$ ${fmt(usoLoa-lim)}</span>`}</p>`;
   if(LOA.arquivo){
     const ex=(LOA.regras||[]).filter(r=>!r.info),ldo=(LOA.regras||[]).some(r=>r.info);
@@ -788,10 +822,21 @@ function render(){
       ?`<div class="aviso"><b>Atenção:</b> a LOA${LOA.lei?' nº '+LOA.lei:''} traz regras que podem tirar créditos do limite ou criar autorizações com teto próprio (${[...new Set(ex.map(r=>r.tipo))].join('; ')}). O cálculo acima conta <b>todos</b> os créditos suplementares autorizados pela LOA. Confira as regras na aba LOA antes de concluir.</div>`
       :`<div class="aviso ok">LOA${LOA.lei?' nº '+LOA.lei:''} lida: nenhuma regra de exclusão do limite encontrada no texto. Todos os créditos suplementares autorizados pela LOA contam no limite.${ldo?' <b>O limite remete à LDO</b>: se a LDO tiver regras próprias, elas não foram verificadas.':''}</div>`;
   }
-  const leis={};for(const d of decs)if(d.lei==='LAO'){(leis[d.leinum]=leis[d.leinum]||{v:0,n:0,tipos:new Set()});leis[d.leinum].v+=d.valor;leis[d.leinum].n++}
+  const leis={};for(const d of decs)if(d.lei==='LAO'){const o=(leis[d.leinum]=leis[d.leinum]||{v:0,nums:new Set(),esp:0,numsEsp:new Set()});o.v+=d.valor;o.nums.add(d.num);if(parseInt(d.tipo)===2){o.esp+=d.valor;o.numsEsp.add(d.num)}}
+  Object.values(leis).forEach(o=>o.n=o.nums.size);
   document.getElementById('tlao').innerHTML=th([['Lei','l'],['Decretos'],['Valor aberto'],['Valor autorizado na lei'],['Situação']])
     +'<tbody>'+Object.entries(leis).sort().map(([k,o])=>{const a=inputs.lao[k];const st=a===undefined||a===''?'<span class="note">—</span>':o.v<=num(a)+0.005?'<span class="badge b-ok">ok</span>':`<span class="badge b-bad">excede R$ ${fmt(o.v-num(a))}</span>`;
       return`<tr><td>${k}</td><td>${o.n}</td><td>${fmt(o.v)}</td><td><input type="text" inputmode="decimal" data-lao="${k}" value="${a||''}"></td><td>${st}</td></tr>`}).join('')+'</tbody>';
+  // ---- 2.2
+  const esp=decs.filter(d=>parseInt(d.tipo)===2),semLei=esp.filter(d=>d.lei!=='LAO');
+  const leisEsp=Object.entries(leis).filter(([k,o])=>o.esp>0).sort();
+  const totEsp=esp.reduce((a,d)=>a+d.valor,0);
+  document.getElementById('s22').innerHTML=!esp.length?'<span class="badge b-ok">Regular</span> Nenhum crédito especial aberto no período.'
+    :`<p class="result">Créditos especiais abertos: <b>R$ ${fmt(totEsp)}</b> em ${new Set(esp.map(d=>d.num)).size} decreto(s). ${semLei.length?`<span class="badge b-bad">${semLei.length} sem lei específica</span>`:'<span class="badge b-ok">todos com lei específica</span>'}</p>
+    <div class="tw"><table>${th([['Lei','l'],['Decretos especiais'],['Aberto em especiais'],['Aberto no total da lei'],['Valor autorizado na lei'],['Situação','l']])}<tbody>${leisEsp.map(([k,o])=>{const a=inputs.lao[k];const st=a===undefined||a===''?'<span class="note">informe o valor autorizado</span>':o.v<=num(a)+0.005?'<span class="badge b-ok">ok</span>':`<span class="badge b-bad">sem autorização: R$ ${fmt(o.v-num(a))}</span>`;
+      return`<tr class="${a&&o.v>num(a)+0.005?'bad':''}"><td>${k}</td><td>${o.numsEsp.size}</td><td>${fmt(o.esp)}</td><td>${fmt(o.v)}</td><td><input type="text" inputmode="decimal" data-lao="${k}" value="${a||''}"></td><td class="l">${st}</td></tr>`}).join('')}
+      ${semLei.map(d=>`<tr class="bad"><td>${d.num}</td><td>1</td><td>${fmt(d.valor)}</td><td>—</td><td>—</td><td class="l"><span class="badge b-bad">decreto sem lei específica (${esc(d.lei)})</span></td></tr>`).join('')}</tbody></table></div>
+    <p class="note" style="margin:8px 0 0">O valor autorizado é o mesmo campo da lista de leis do teste 2.1 e é comparado com o total aberto pela lei.</p>`;
   document.querySelectorAll('[data-lao]').forEach(el=>el.onchange=()=>{inputs.lao[el.dataset.lao]=el.value.trim();save();render()});
 
   // ---- 2.4
@@ -819,7 +864,7 @@ document.getElementById('proj').onchange=render;
 document.getElementById('pct').oninput=render;
 document.getElementById('csv').onclick=()=>{
   const cols=['f','nome','prev','real','A','B','C','D','E','F','G'];
-  const head='Fonte;Descrição;Previsão inicial;Arrecadado;Excesso (A);Créditos por excesso (B);Sem recurso (C);Dotação atualizada (D);Empenhado (E);Saldo (F);Irregular (G)';
+  const head='Fonte;Descrição;Previsão inicial;'+(document.getElementById('proj').checked?'Arrecadado (projetado)':'Arrecadado')+';Excesso (A);Créditos por excesso (B);Sem recurso (C);Dotação atualizada (D);Empenhado (E);Saldo (F);Irregular (G)';
   const body=last231.map(r=>cols.map(c=>typeof r[c]==='number'?r[c].toFixed(2).replace('.',','):'"'+String(r[c]).replace(/"/g,'""')+'"').join(';')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+head+'\n'+body],{type:'text/csv'}));a.download='teste_2_3_1.csv';a.click();
 };
