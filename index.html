@@ -173,6 +173,33 @@ details summary{cursor:pointer;color:var(--pri);font-size:13px;font-weight:500;l
 details[open] summary{margin-bottom:10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
+
+/* ---------- Abas ---------- */
+.tabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--line-2)}
+.tab{height:38px;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--mut);padding:0 12px;font-weight:500;margin-bottom:-1px}
+.tab:hover{background:none;color:var(--ink);border-color:transparent;border-bottom-color:var(--line)}
+.tab[aria-selected="true"]{color:var(--pri);border-bottom-color:var(--pri)}
+.tab .dot{border-color:currentColor}
+.tab.ok .dot{background:var(--ok);border-color:var(--ok)}
+.tab:focus-visible{box-shadow:inset var(--focus)}
+.drop{border:1px dashed color-mix(in srgb,var(--mut) 55%,var(--line));border-radius:var(--r);padding:16px;display:flex;flex-direction:column;justify-content:center;gap:4px;cursor:pointer;background:var(--surface-2);transition:border-color .12s,background .12s}
+.drop:hover{border-color:var(--pri)}
+.drop.over{border-color:var(--pri);background:var(--pri-soft)}
+.drop .drop-t{font-weight:600;color:var(--ink);display:flex;align-items:center;gap:8px}
+.drop .drop-t svg{color:var(--pri)}
+.drop b{color:var(--pri);font-weight:600}
+.loa-st{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:8px;min-height:20px}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.dl{display:grid;grid-template-columns:max-content 1fr auto;gap:0;border:1px solid var(--line-2);border-radius:var(--r);margin-top:10px;font-size:13px}
+.dl>*{padding:7px 10px;border-bottom:1px solid var(--line-2)}
+.dl>*:nth-last-child(-n+3){border-bottom:0}
+.dl dt{color:var(--mut);font-weight:500}
+.dl dd{margin:0;font-weight:600}
+.dl .chkc{text-align:right}
+.trecho{margin-top:8px;font-size:12.5px;color:var(--mut);background:var(--surface-2);border-left:3px solid var(--line);padding:6px 10px;border-radius:0 var(--r-sm) var(--r-sm) 0}
+.texto-loa{white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px;font-family:var(--mono);background:var(--surface-2);padding:10px;border-radius:var(--r);border:1px solid var(--line-2)}
 /* ---------- Assinatura ---------- */
 .cred-top{font-size:13px;color:var(--mut);text-decoration:none;white-space:nowrap;margin-left:6px;
   padding-left:14px;border-left:1px solid var(--line);line-height:28px}
@@ -213,8 +240,12 @@ details[open] summary{margin-bottom:10px}
 
 <main>
 <section class="panel" aria-labelledby="h-arq">
-  <div class="panel-h"><h2 id="h-arq">Arquivos do SICOM</h2><span class="ref">Planilhas em Excel do mesmo município, exercício e período</span></div>
-  <div class="panel-b">
+  <div class="panel-h"><h2 id="h-arq">Arquivos do município</h2><span class="ref">Planilhas do SICOM e LOA do mesmo município e exercício</span></div>
+  <div class="tabs" role="tablist" aria-label="Tipo de arquivo">
+    <button type="button" class="tab" role="tab" id="tab-sicom" aria-selected="true" aria-controls="pn-sicom"><i class="dot"></i>Planilhas do SICOM</button>
+    <button type="button" class="tab" role="tab" id="tab-loa" aria-selected="false" aria-controls="pn-loa" tabindex="-1"><i class="dot"></i>LOA (PDF)</button>
+  </div>
+  <div class="panel-b" id="pn-sicom" role="tabpanel" aria-labelledby="tab-sicom">
     <div class="upload">
       <div id="drop" role="button" tabindex="0" aria-describedby="drop-d">
         <span class="drop-t"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>Selecionar planilhas</span>
@@ -222,6 +253,19 @@ details[open] summary{margin-bottom:10px}
       </div>
       <input id="inp" type="file" multiple accept=".xlsx,.xls" class="hide">
       <div class="files" id="files"></div>
+    </div>
+  </div>
+  <div class="panel-b hide" id="pn-loa" role="tabpanel" aria-labelledby="tab-loa">
+    <div class="upload">
+      <div id="drop-loa" class="drop" role="button" tabindex="0" aria-describedby="drop-loa-d">
+        <span class="drop-t"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>Selecionar LOA</span>
+        <span id="drop-loa-d" class="note"><b>Clique</b> ou arraste o PDF da Lei Orçamentária Anual. PDFs digitalizados são lidos por OCR no próprio navegador, o que pode levar alguns segundos.</span>
+      </div>
+      <input id="inp-loa" type="file" accept=".pdf,application/pdf" class="hide">
+      <div>
+        <div class="loa-st" id="loa-st" aria-live="polite"><span class="note">Nenhuma LOA carregada. O percentual de suplementação encontrado é aplicado no teste 2.1.</span></div>
+        <div id="loa-res"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -297,6 +341,120 @@ document.getElementById('tema').onclick=()=>{
   el.dataset.theme=escuro?'light':'dark';
   try{localStorage.setItem('vc-tema',el.dataset.theme)}catch(e){}
 };
+
+// ---------- Abas ----------
+function abrirAba(id){
+  for(const t of ['sicom','loa']){
+    const on=t===id,tb=document.getElementById('tab-'+t);
+    tb.setAttribute('aria-selected',on);tb.tabIndex=on?0:-1;
+    document.getElementById('pn-'+t).classList.toggle('hide',!on);
+  }
+}
+document.getElementById('tab-sicom').onclick=()=>abrirAba('sicom');
+document.getElementById('tab-loa').onclick=()=>abrirAba('loa');
+document.querySelector('.tabs').onkeydown=e=>{
+  if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;
+  const id=document.getElementById('tab-sicom').getAttribute('aria-selected')==='true'?'loa':'sicom';
+  abrirAba(id);document.getElementById('tab-'+id).focus();
+};
+
+// ---------- LOA ----------
+const LOA={};
+const dropL=document.getElementById('drop-loa'),inpL=document.getElementById('inp-loa');
+dropL.onclick=()=>inpL.click();
+dropL.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inpL.click()}};
+dropL.ondragover=e=>{e.preventDefault();dropL.classList.add('over')};
+dropL.ondragleave=()=>dropL.classList.remove('over');
+dropL.ondrop=e=>{e.preventDefault();dropL.classList.remove('over');if(e.dataTransfer.files[0])lerLoa(e.dataTransfer.files[0])};
+inpL.onchange=()=>{if(inpL.files[0])lerLoa(inpL.files[0])};
+
+const carregados={};
+function script(src){return carregados[src]||(carregados[src]=new Promise((ok,err)=>{const el=document.createElement('script');el.src=src;el.onload=ok;el.onerror=()=>err(new Error('não foi possível carregar '+src));document.head.appendChild(el)}))}
+function status(txt,carregando){document.getElementById('loa-st').innerHTML=(carregando?'<span class="spin" aria-hidden="true"></span>':'')+txt}
+const brl=t=>t?parseFloat(t.replace(/\./g,'').replace(',','.')):null;
+
+async function lerLoa(f){
+  abrirAba('loa');
+  document.getElementById('loa-res').innerHTML='';
+  Object.keys(LOA).forEach(k=>delete LOA[k]);
+  try{
+    status('Carregando leitor de PDF…',true);
+    await script('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+    const maxP=Math.min(pdf.numPages,8);let texto='',ocr=null,usouOcr=false;
+    for(let i=1;i<=maxP;i++){
+      const pg=await pdf.getPage(i);
+      let t=(await pg.getTextContent()).items.map(x=>x.str).join(' ');
+      if(t.replace(/\s/g,'').length<80){
+        usouOcr=true;
+        if(!ocr){
+          status('Carregando OCR (primeira vez pode demorar)…',true);
+          await script('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+          ocr=await Tesseract.createWorker('por',1,{langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por@1.0.0/4.0.0_best_int'});
+        }
+        status(`Lendo a página ${i} de ${maxP} por OCR…`,true);
+        const vp=pg.getViewport({scale:2}),cv=document.createElement('canvas');
+        cv.width=vp.width;cv.height=vp.height;
+        await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+        t=(await ocr.recognize(cv)).data.text;
+      }else status(`Lendo a página ${i} de ${maxP}…`,true);
+      texto+='\n'+t;
+      Object.assign(LOA,extrairLoa(texto));
+      if(LOA.pct!=null&&LOA.despesa!=null)break;
+    }
+    if(ocr)await ocr.terminate();
+    LOA.arquivo=f.name;LOA.texto=texto;LOA.ocr=usouOcr;
+    if(LOA.pct!=null){
+      const p=document.getElementById('pct');
+      p.value=String(LOA.pct);p.dispatchEvent(new Event('input'));
+    }
+    status(`<span class="badge ${LOA.pct!=null?'b-ok':'b-warn'}">${LOA.pct!=null?'LOA lida':'percentual não encontrado'}</span> ${f.name}${usouOcr?' · lida por OCR':''}`);
+    document.getElementById('tab-loa').classList.toggle('ok',LOA.pct!=null);
+    mostrarLoa();
+  }catch(e){
+    status(`<span class="badge b-bad">erro ao ler o PDF</span> ${e.message}`);
+  }
+}
+
+function extrairLoa(t){
+  const r={},T=t.replace(/[ \t]+/g,' ');let m;
+  if(m=T.match(/LEI\s*(?:MUNICIPAL\s*)?N[º°o.\s]*\s*([\d.]{3,7})\s*,?\s*DE\s*(\d{1,2}\s*(?:º\s*)?DE\s*[A-Za-zçÇ]+\s*DE\s*\d{4})/i)){r.lei=m[1];r.dataLei=m[2].replace(/\s+/g,' ')}
+  if(m=T.match(/exerc[ií]cio\s+(?:financeiro\s+)?de\s+(\d{4})/i))r.ex=m[1];
+  if(m=T.match(/receita[^.]{0,40}?estimada\s+em\s+R\$\s*([\d.]+,\d{2})/i))r.receita=brl(m[1]);
+  if(m=T.match(/despesa[^.]{0,40}?fixada\s+em\s+R\$\s*([\d.]+,\d{2})/i))r.despesa=brl(m[1]);
+  const i=T.search(/cr[ée]ditos?\s+suplementares/i);
+  if(i>=0){
+    const trecho=T.slice(i,i+400),p=trecho.match(/(\d{1,3}(?:,\d{1,2})?)\s*%/);
+    if(p){r.pct=parseFloat(p[1].replace(',','.'));r.trecho=T.slice(Math.max(0,i-60),i+trecho.indexOf(p[0])+p[0].length+40).replace(/\s+/g,' ').trim()}
+  }
+  return r;
+}
+
+function mostrarLoa(){
+  const el=document.getElementById('loa-res');
+  if(!LOA.arquivo){el.innerHTML='';return}
+  const chk=(ok,txt)=>ok===null?'<span class="note">—</span>':`<span class="badge ${ok?'b-ok':'b-bad'}">${txt||(ok?'confere':'diverge')}</span>`;
+  let leiSic=null,baseSic=null,exSic=null;
+  if(S.dec){const d=parseDec(S.dec.rows).find(d=>d.lei==='LOA');if(d)leiSic=d.leinum.split(' - ')[0].replace(/\D/g,'');exSic=S.dec.h.ex}
+  if(S.rec)baseSic=Object.values(parseRec(S.rec.rows).prev).reduce((a,x)=>a+x,0);
+  const L=LOA.lei?LOA.lei.replace(/\D/g,''):null;
+  const c1=L&&leiSic?L===leiSic:null, c2=LOA.ex&&exSic?LOA.ex===String(exSic).trim():null;
+  const c3=LOA.despesa!=null&&baseSic!=null?Math.abs(LOA.despesa-baseSic)<0.01:null;
+  const c4=LOA.receita!=null&&baseSic!=null?Math.abs(LOA.receita-baseSic)<0.01:null;
+  const v=x=>x==null?'<span class="note">não encontrado</span>':x;
+  el.innerHTML=`<dl class="dl">
+    <dt>Lei</dt><dd>${v(LOA.lei?'nº '+LOA.lei+(LOA.dataLei?', de '+LOA.dataLei:''):null)}</dd><div class="chkc">${chk(c1,c1===null?'':c1?'mesma lei dos decretos':'lei diferente dos decretos')}</div>
+    <dt>Exercício</dt><dd>${v(LOA.ex)}</dd><div class="chkc">${chk(c2)}</div>
+    <dt>Receita estimada</dt><dd>${v(LOA.receita!=null?'R$ '+fmt(LOA.receita):null)}</dd><div class="chkc">${chk(c4,c4===null?'':c4?'igual ao SICOM':'SICOM: R$ '+fmt(baseSic))}</div>
+    <dt>Despesa fixada</dt><dd>${v(LOA.despesa!=null?'R$ '+fmt(LOA.despesa):null)}</dd><div class="chkc">${chk(c3,c3===null?'':c3?'igual ao SICOM':'SICOM: R$ '+fmt(baseSic))}</div>
+    <dt>Limite para créditos suplementares</dt><dd>${v(LOA.pct!=null?String(LOA.pct).replace('.',',')+'%':null)}</dd><div class="chkc">${LOA.pct!=null?'<span class="badge b-ok">aplicado no teste 2.1</span>':'<span class="badge b-warn">digite no campo do resumo</span>'}</div>
+  </dl>
+  ${LOA.trecho?`<div class="trecho">“…${LOA.trecho}…”</div>`:''}
+  <p class="note" style="margin:8px 0 0">${LOA.ocr?'Texto obtido por OCR: confira os valores com o PDF. ':''}Conferências com o SICOM aparecem quando as planilhas também estão carregadas.</p>
+  <details><summary>Ver texto extraído do PDF</summary><div class="texto-loa"></div></details>`;
+  el.querySelector('.texto-loa').textContent=LOA.texto.trim();
+}
 drop.onclick=()=>inp.click();
 drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click()}};
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
@@ -333,6 +491,7 @@ const NOMES={rec:'Comparativo da Receita',desp:'Comparativo da Despesa',dec:'Dec
 
 async function handle(files){
   for(const f of files){
+    if(/\.pdf$/i.test(f.name)){lerLoa(f);continue}
     try{
       const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
       const rows=rowsOf(wb),t=detect(rows);
@@ -341,6 +500,7 @@ async function handle(files){
     }catch(e){S['?'+f.name]={file:f.name,err:e.message}}
   }
   render();
+  mostrarLoa();
 }
 
 function parseRec(rows){
