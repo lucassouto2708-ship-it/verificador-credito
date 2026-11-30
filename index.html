@@ -200,6 +200,18 @@ details[open] summary{margin-bottom:10px}
 .dl .chkc{text-align:right}
 .trecho{margin-top:8px;font-size:12.5px;color:var(--mut);background:var(--surface-2);border-left:3px solid var(--line);padding:6px 10px;border-radius:0 var(--r-sm) var(--r-sm) 0}
 .texto-loa{white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px;font-family:var(--mono);background:var(--surface-2);padding:10px;border-radius:var(--r);border:1px solid var(--line-2)}
+.loa-col{display:flex;flex-direction:column;gap:10px;align-self:start;position:sticky;top:12px}
+.loa-col .drop{min-height:120px}
+.bloco+.bloco{margin-top:18px;padding-top:14px;border-top:1px solid var(--line-2)}
+.bloco h3{font-size:13px;font-weight:600;margin:0 0 6px;color:var(--ink)}
+.regras{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.regras li{border:1px solid var(--line-2);border-left:3px solid var(--warn);border-radius:var(--r-sm);padding:7px 10px;font-size:13px}
+.regras li.info{border-left-color:var(--pri)}
+.regras li b{font-weight:600}
+.regras li .trecho{margin-top:4px;border-left:0;padding:4px 8px}
+.aviso{margin-top:10px;border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line));background:var(--warn-soft);border-radius:var(--r);padding:8px 12px;font-size:13px}
+.aviso.ok{border-color:color-mix(in srgb,var(--ok) 30%,var(--line));background:var(--ok-soft)}
+.aviso b{font-weight:600}
 /* ---------- Assinatura ---------- */
 .cred-top{font-size:13px;color:var(--mut);text-decoration:none;white-space:nowrap;margin-left:6px;
   padding-left:14px;border-left:1px solid var(--line);line-height:28px}
@@ -257,14 +269,29 @@ details[open] summary{margin-bottom:10px}
   </div>
   <div class="panel-b hide" id="pn-loa" role="tabpanel" aria-labelledby="tab-loa">
     <div class="upload">
+      <div class="loa-col">
       <div id="drop-loa" class="drop" role="button" tabindex="0" aria-describedby="drop-loa-d">
         <span class="drop-t"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>Selecionar LOA</span>
         <span id="drop-loa-d" class="note"><b>Clique</b> ou arraste o PDF da Lei Orçamentária Anual. PDFs digitalizados são lidos por OCR no próprio navegador, o que pode levar alguns segundos.</span>
       </div>
+      <div id="drop-anx" class="drop" role="button" tabindex="0" aria-describedby="drop-anx-d">
+        <span class="drop-t"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3z"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Selecionar anexos da LOA</span>
+        <span id="drop-anx-d" class="note"><b>Clique</b> ou arraste o PDF dos anexos (quadros do sistema contábil). Usa o Anexo 2 (receita) e o Anexo 9 (despesa por função) para conferir com o SICOM.</span>
+      </div>
+      </div>
       <input id="inp-loa" type="file" accept=".pdf,application/pdf" class="hide">
+      <input id="inp-anx" type="file" accept=".pdf,application/pdf" class="hide">
       <div>
-        <div class="loa-st" id="loa-st" aria-live="polite"><span class="note">Nenhuma LOA carregada. O percentual de suplementação encontrado é aplicado no teste 2.1.</span></div>
-        <div id="loa-res"></div>
+        <div class="bloco">
+          <h3>Lei orçamentária</h3>
+          <div class="loa-st" id="loa-st" aria-live="polite"><span class="note">Nenhuma LOA carregada. O percentual de suplementação encontrado é aplicado no teste 2.1.</span></div>
+          <div id="loa-res"></div>
+        </div>
+        <div class="bloco">
+          <h3>Anexos da LOA</h3>
+          <div class="loa-st" id="anx-st" aria-live="polite"><span class="note">Nenhum anexo carregado.</span></div>
+          <div id="anx-res"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -401,7 +428,7 @@ async function lerLoa(f){
       }else status(`Lendo a página ${i} de ${maxP}…`,true);
       texto+='\n'+t;
       Object.assign(LOA,extrairLoa(texto));
-      if(LOA.pct!=null&&LOA.despesa!=null)break;
+      if(LOA.pct!=null&&LOA.despesa!=null&&/entra\s+em\s+vigor/i.test(texto))break;
     }
     if(ocr)await ocr.terminate();
     LOA.arquivo=f.name;LOA.texto=texto;LOA.ocr=usouOcr;
@@ -412,9 +439,94 @@ async function lerLoa(f){
     status(`<span class="badge ${LOA.pct!=null?'b-ok':'b-warn'}">${LOA.pct!=null?'LOA lida':'percentual não encontrado'}</span> ${f.name}${usouOcr?' · lida por OCR':''}`);
     document.getElementById('tab-loa').classList.toggle('ok',LOA.pct!=null);
     mostrarLoa();
+    render();
   }catch(e){
     status(`<span class="badge b-bad">erro ao ler o PDF</span> ${e.message}`);
   }
+}
+
+// ---------- Anexos da LOA ----------
+const ANX={};
+const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dropA=document.getElementById('drop-anx'),inpA=document.getElementById('inp-anx');
+dropA.onclick=()=>inpA.click();
+dropA.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inpA.click()}};
+dropA.ondragover=e=>{e.preventDefault();dropA.classList.add('over')};
+dropA.ondragleave=()=>dropA.classList.remove('over');
+dropA.ondrop=e=>{e.preventDefault();dropA.classList.remove('over');if(e.dataTransfer.files[0])lerAnexos(e.dataTransfer.files[0])};
+inpA.onchange=()=>{if(inpA.files[0])lerAnexos(inpA.files[0])};
+function statusA(txt,carregando){document.getElementById('anx-st').innerHTML=(carregando?'<span class="spin" aria-hidden="true"></span>':'')+txt}
+
+function linhasPagina(items){
+  const ls=[];
+  for(const it of items){
+    if(!it.str||!it.str.trim())continue;
+    const y=it.transform[5],x=it.transform[4];
+    let l=ls.find(l=>Math.abs(l.y-y)<2.5);
+    if(!l){l={y,its:[]};ls.push(l)}
+    l.its.push({x,s:it.str});
+  }
+  return ls.sort((a,b)=>b.y-a.y).map(l=>l.its.sort((a,b)=>a.x-b.x).map(i=>i.s.trim()).join(' ').replace(/\s+/g,' ').trim());
+}
+
+async function lerAnexos(f){
+  abrirAba('loa');
+  document.getElementById('anx-res').innerHTML='';
+  Object.keys(ANX).forEach(k=>delete ANX[k]);
+  try{
+    statusA('Carregando leitor de PDF…',true);
+    await script('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+    const rec={},fun9={},fun8={};let comTexto=0;
+    const MONEY='([\\d.]+,\\d{2})';
+    const reRec=new RegExp('^(\\d\\.\\d\\.\\d\\.\\d\\.\\d{2}\\.\\d\\.\\d)\\s+(.*?)\\s+'+MONEY+'$');
+    const reF9=new RegExp('^(\\d{2})\\s*-\\s*(\\D+?)\\s+'+MONEY+'$');
+    const reF8=new RegExp('^(\\d{2})\\s+(\\D+?)\\s+'+MONEY+'\\s+'+MONEY+'\\s+'+MONEY+'$');
+    for(let i=1;i<=pdf.numPages;i++){
+      if(i%10===1)statusA(`Lendo a página ${i} de ${pdf.numPages}…`,true);
+      const ls=linhasPagina((await (await pdf.getPage(i)).getTextContent()).items);
+      if(ls.join('').length>200)comTexto++;
+      if(i===5&&comTexto===0)throw new Error('o PDF parece digitalizado (sem texto). Os anexos precisam ser o PDF gerado pelo sistema contábil.');
+      const cab=ls.slice(0,10).join(' ').toUpperCase();
+      if(/ANEXO\s*2\b/.test(cab)&&/RECEITA/.test(cab)){
+        for(const l of ls){const m=l.match(reRec);if(m&&/^\d\.(?:\d\.0\.0|0\.0\.0)\.00\.0\.0$/.test(m[1])&&!rec[m[1]])rec[m[1]]={nome:m[2].replace(/\s+0$/,''),v:brl(m[3])}}
+      }
+      if(/ANEXO\s*9\b/.test(cab)){
+        for(const l of ls){const m=l.match(reF9);if(m){(fun9[m[1]]=fun9[m[1]]||{nome:m[2].trim(),v:0}).v+=brl(m[3])}}
+      }
+      if(/ANEXO\s*8\b/.test(cab)){
+        for(const l of ls){const m=l.match(reF8);if(m){(fun8[m[1]]=fun8[m[1]]||{nome:m[2].trim(),v:0}).v+=brl(m[5])}}
+      }
+    }
+    Object.assign(ANX,{arquivo:f.name,paginas:pdf.numPages,rec,fun:Object.keys(fun9).length?fun9:fun8,fonteFun:Object.keys(fun9).length?'Anexo 9':'Anexo 8'});
+    const ok=Object.keys(rec).length||Object.keys(ANX.fun).length;
+    statusA(`<span class="badge ${ok?'b-ok':'b-warn'}">${ok?'anexos lidos':'quadros não encontrados'}</span> ${esc(f.name)} · ${pdf.numPages} páginas`);
+    mostrarAnexos();
+  }catch(e){statusA(`<span class="badge b-bad">erro ao ler os anexos</span> ${esc(e.message)}`)}
+}
+
+function mostrarAnexos(){
+  const el=document.getElementById('anx-res');
+  if(!ANX.arquivo){el.innerHTML='';return}
+  const sicRec={},sicFun={};
+  if(S.rec)for(const v of S.rec.rows){const m=String(v[0]).match(/^(\d\.\d\.\d\.\d\.\d{2}\.\d\.\d)\s*-\s*(.*)$/);if(m&&v.length>=5&&!(m[1] in sicRec))sicRec[m[1]]=num(v[1])}
+  if(S.desp){const ctx={},vis=new Set();for(const v of S.desp.rows){const s=String(v[0]);
+    if(s.startsWith('Órgao:'))ctx.o=s;if(s.startsWith('Unid.:'))ctx.u=s;
+    const m=s.match(/^Função:\s*(\d+)/);if(m){const k=ctx.o+'|'+ctx.u+'|'+s;if(vis.has(k))continue;vis.add(k);const c=m[1].padStart(2,'0');sicFun[c]=(sicFun[c]||0)+num(v[1])}}}
+  const temRec=!!S.rec,temDesp=!!S.desp;let div=0;
+  const linha=(cod,nome,a,b,tem)=>{
+    const d=b==null?null:Math.round((a-b)*100)/100||0,ok=d!=null&&Math.abs(d)<0.01;if(tem&&!ok)div++;
+    const st=!tem?'<span class="note">carregue o SICOM</span>':b==null?'<span class="badge b-warn">não consta no SICOM</span>':ok?'<span class="badge b-ok">confere</span>':'<span class="badge b-bad">diverge</span>';
+    return `<tr class="${tem&&!ok?(b==null?'warn':'bad'):''}"><td>${cod}</td><td class="nome l" title="${esc(nome)}">${esc(nome)}</td><td>${fmt(a)}</td><td>${tem&&b!=null?fmt(b):'—'}</td><td>${d==null?'—':fmt(d)}</td><td class="l">${st}</td></tr>`};
+  const rc=Object.keys(ANX.rec).sort(),fc=Object.keys(ANX.fun).sort();
+  const tRec=rc.length?`<p class="note" style="margin:10px 0 4px"><b>Receita por categoria e origem</b> (Anexo 2 × previsão inicial do SICOM)</p><div class="tw"><table>${th([['Código','l'],['Descrição','l'],['Anexo da LOA'],['SICOM'],['Diferença'],['Situação','l']])}<tbody>${rc.map(c=>linha(c,ANX.rec[c].nome,ANX.rec[c].v,temRec?(sicRec[c]??null):null,temRec)).join('')}</tbody></table></div>`:'<p class="note">Anexo 2 (receita) não encontrado no PDF.</p>';
+  const totA=fc.reduce((a,c)=>a+ANX.fun[c].v,0),totS=Object.values(sicFun).reduce((a,x)=>a+x,0);
+  const tFun=fc.length?`<p class="note" style="margin:14px 0 4px"><b>Despesa fixada por função</b> (${ANX.fonteFun} × valor fixado no SICOM)</p><div class="tw"><table>${th([['Função','l'],['Descrição','l'],['Anexo da LOA'],['SICOM'],['Diferença'],['Situação','l']])}<tbody>${fc.map(c=>linha(c,ANX.fun[c].nome,ANX.fun[c].v,temDesp?(sicFun[c]??null):null,temDesp)).join('')}</tbody><tfoot><tr><td>Total</td><td></td><td>${fmt(totA)}</td><td>${temDesp?fmt(totS):'—'}</td><td>${temDesp?fmt(totA-totS):'—'}</td><td></td></tr></tfoot></table></div>`:'<p class="note">Anexo 9/8 (despesa por função) não encontrado no PDF.</p>';
+  const resumo=!(temRec||temDesp)?'<div class="aviso">Carregue as planilhas do SICOM para conferir os anexos.</div>'
+    :div?`<div class="aviso"><b>${div} divergência(s)</b> entre os anexos da LOA aprovada e o que foi informado ao SICOM. Se o SICOM estiver diferente da lei, os testes do TCE partem de uma base errada.</div>`
+    :'<div class="aviso ok">Os quadros dos anexos conferem com o SICOM.</div>';
+  el.innerHTML=resumo+tRec+tFun;
 }
 
 function extrairLoa(t){
@@ -428,7 +540,43 @@ function extrairLoa(t){
     const trecho=T.slice(i,i+400),p=trecho.match(/(\d{1,3}(?:,\d{1,2})?)\s*%/);
     if(p){r.pct=parseFloat(p[1].replace(',','.'));r.trecho=T.slice(Math.max(0,i-60),i+trecho.indexOf(p[0])+p[0].length+40).replace(/\s+/g,' ').trim()}
   }
+  r.regras=regrasLoa(T);
   return r;
+}
+
+const REGRAS=[
+  {re:/n[ãa]o\s+onera(?:ndo|r[áa]?|m|r[ãa]o)?\s+(?:o\s+)?(?:referido\s+|presente\s+|citado\s+)?(?:limite|percentual)/i,t:'Créditos que não oneram o limite'},
+  {re:/n[ãa]o\s+(?:se\s+computa|ser[ãa]o?\s+computad|ser[áa]\s+computad|entra(?:r[ãa]o|m)?\s+n[oa]\s+(?:c[áa]lculo|c[ôo]mputo))/i,t:'Créditos não computados no limite'},
+  {re:/independentemente\s+d[oe]\s+(?:referido\s+|citado\s+)?(?:limite|percentual)/i,t:'Autorização independente do limite'},
+  {re:/exclu(?:[ií]d[oa]s?|indo|ir|em-se|i-se)\b[^.;]{0,100}(?:limite|percentual)|(?:limite|percentual)[^.;]{0,100}exclu(?:[ií]d[oa]s?|indo|em-se|i-se)\b/i,t:'Exclusões do limite'},
+  {re:/al[ée]m\s+d[oe]\s+(?:referido\s+|citado\s+)?(?:limite|percentual)/i,t:'Autorização além do limite'},
+  {re:/R\$\s*[\d.]+,\d{2}/,t:'Autorização com valor próprio'},
+  {re:/Lei\s+de\s+Diretrizes\s+Or[çc]ament[áa]rias|\bLDO\b/i,t:'O limite remete à LDO',info:true},
+];
+function regrasLoa(T){
+  const achadas=[],vistos=new Set(),pcts=new Set(),rx=/cr[ée]ditos?\s+(?:adicionais\s+)?suplementares/gi;let m;
+  while(m=rx.exec(T)){
+    const resto=T.slice(m.index+20,m.index+1600),fim=resto.search(/\bArt(?:igo)?\.?\s*\d+\s*[º°o]/);
+    const jan=T.slice(Math.max(0,m.index-150),m.index+20+(fim>=0?fim:resto.length));
+    (jan.match(/\d{1,3}(?:,\d{1,2})?\s*%/g)||[]).forEach(p=>pcts.add(p.replace(/\s/g,'')));
+    for(const g of REGRAS){
+      if(g.t==='Autorização com valor próprio'){
+        for(const k of jan.matchAll(/R\$\s*[\d.]+,\d{2}/g)){
+          const chave=g.t+'|'+k[0];if(vistos.has(chave))continue;vistos.add(chave);
+          const i=k.index,ini=Math.max(0,jan.lastIndexOf(';',i)+1,jan.lastIndexOf(':',i)+1,i-140);
+          achadas.push({tipo:g.t,info:false,valor:k[0],trecho:jan.slice(ini,i+k[0].length).replace(/\s+/g,' ').trim()});
+        }
+        continue;
+      }
+      const k=jan.match(g.re);if(!k)continue;
+      const chave=g.t+'|'+k[0];if(vistos.has(g.t)&&g.t!=='Autorização com valor próprio')continue;if(vistos.has(chave))continue;
+      vistos.add(g.t);vistos.add(chave);
+      const i=k.index;
+      achadas.push({tipo:g.t,info:!!g.info,valor:g.t==='Autorização com valor próprio'?k[0]:null,trecho:jan.slice(Math.max(0,i-140),i+k[0].length+120).replace(/\s+/g,' ').trim()});
+    }
+  }
+  if(pcts.size>1)achadas.unshift({tipo:'Mais de um percentual de suplementação: '+[...pcts].join(', '),info:false,trecho:''});
+  return achadas;
 }
 
 function mostrarLoa(){
@@ -451,6 +599,7 @@ function mostrarLoa(){
     <dt>Limite para créditos suplementares</dt><dd>${v(LOA.pct!=null?String(LOA.pct).replace('.',',')+'%':null)}</dd><div class="chkc">${LOA.pct!=null?'<span class="badge b-ok">aplicado no teste 2.1</span>':'<span class="badge b-warn">digite no campo do resumo</span>'}</div>
   </dl>
   ${LOA.trecho?`<div class="trecho">“…${LOA.trecho}…”</div>`:''}
+  ${(LOA.regras||[]).length?`<p class="note" style="margin:12px 0 0"><b>Regras sobre créditos suplementares encontradas no texto</b>, para revisar:</p><ul class="regras">${LOA.regras.map(r=>`<li class="${r.info?'info':''}"><b>${r.tipo}${r.valor?': '+r.valor:''}</b>${r.trecho?`<div class="trecho">“…${esc(r.trecho)}…”</div>`:''}</li>`).join('')}</ul>`:'<div class="aviso ok">Nenhuma regra de exclusão do limite encontrada no texto da lei.</div>'}
   <p class="note" style="margin:8px 0 0">${LOA.ocr?'Texto obtido por OCR: confira os valores com o PDF. ':''}Conferências com o SICOM aparecem quando as planilhas também estão carregadas.</p>
   <details><summary>Ver texto extraído do PDF</summary><div class="texto-loa"></div></details>`;
   el.querySelector('.texto-loa').textContent=LOA.texto.trim();
@@ -491,7 +640,7 @@ const NOMES={rec:'Comparativo da Receita',desp:'Comparativo da Despesa',dec:'Dec
 
 async function handle(files){
   for(const f of files){
-    if(/\.pdf$/i.test(f.name)){lerLoa(f);continue}
+    if(/\.pdf$/i.test(f.name)){/anexo/i.test(f.name)?lerAnexos(f):lerLoa(f);continue}
     try{
       const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
       const rows=rowsOf(wb),t=detect(rows);
@@ -501,6 +650,7 @@ async function handle(files){
   }
   render();
   mostrarLoa();
+  mostrarAnexos();
 }
 
 function parseRec(rows){
@@ -607,6 +757,12 @@ function render(){
   const lim=pct?baseLoa*pct/100:null;
   document.getElementById('s21').innerHTML=`<p class="result">Créditos suplementares abertos com base na LOA: <b>R$ ${fmt(usoLoa)}</b> = <b>${(usoLoa/baseLoa*100).toFixed(2).replace('.',',')}%</b> do orçamento (R$ ${fmt(baseLoa)}).
    ${lim===null?'<span class="badge b-warn">informe o limite % acima</span>':usoLoa<=lim?`<span class="badge b-ok">dentro do limite de ${pct}% (R$ ${fmt(lim)})</span>`:`<span class="badge b-bad">ACIMA do limite de ${pct}% (R$ ${fmt(lim)}) em R$ ${fmt(usoLoa-lim)}</span>`}</p>`;
+  if(LOA.arquivo){
+    const ex=(LOA.regras||[]).filter(r=>!r.info),ldo=(LOA.regras||[]).some(r=>r.info);
+    document.getElementById('s21').innerHTML+=ex.length
+      ?`<div class="aviso"><b>Atenção:</b> a LOA${LOA.lei?' nº '+LOA.lei:''} traz regras que podem tirar créditos do limite ou criar autorizações com teto próprio (${[...new Set(ex.map(r=>r.tipo))].join('; ')}). O cálculo acima conta <b>todos</b> os créditos suplementares autorizados pela LOA. Confira as regras na aba LOA antes de concluir.</div>`
+      :`<div class="aviso ok">LOA${LOA.lei?' nº '+LOA.lei:''} lida: nenhuma regra de exclusão do limite encontrada no texto. Todos os créditos suplementares autorizados pela LOA contam no limite.${ldo?' <b>O limite remete à LDO</b>: se a LDO tiver regras próprias, elas não foram verificadas.':''}</div>`;
+  }
   const leis={};for(const d of decs)if(d.lei==='LAO'){(leis[d.leinum]=leis[d.leinum]||{v:0,n:0,tipos:new Set()});leis[d.leinum].v+=d.valor;leis[d.leinum].n++}
   document.getElementById('tlao').innerHTML=th([['Lei','l'],['Decretos'],['Valor aberto'],['Valor autorizado na lei'],['Situação']])
     +'<tbody>'+Object.entries(leis).sort().map(([k,o])=>{const a=inputs.lao[k];const st=a===undefined||a===''?'<span class="note">—</span>':o.v<=num(a)+0.005?'<span class="badge b-ok">ok</span>':`<span class="badge b-bad">excede R$ ${fmt(o.v-num(a))}</span>`;
