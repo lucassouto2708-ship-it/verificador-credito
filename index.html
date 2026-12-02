@@ -542,6 +542,11 @@ function linhasPagina(items){
   return ls.sort((a,b)=>b.y-a.y).map(l=>l.its.sort((a,b)=>a.x-b.x).map(i=>i.s.trim()).join(' ').replace(/\s+/g,' ').trim());
 }
 
+// Valor monetário em qualquer um dos formatos usados pelos sistemas contábeis: 1.234,56 ou 1.234.56
+const MONEY_RE='(-?\\d{1,3}(?:\\.\\d{3})*[.,]\\d{2})';
+const valor=s=>parseFloat(String(s).replace(/[.,](\d{2})$/,'#$1').replace(/[.,]/g,'').replace('#','.'));
+const semAcento=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
+
 async function lerAnexos(f){
   abrirAba('loa');
   document.getElementById('anx-res').innerHTML='';
@@ -551,30 +556,31 @@ async function lerAnexos(f){
     await script('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
     pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
-    const rec={},fun9={},fun8={};let comTexto=0;
-    const MONEY='([\\d.]+,\\d{2})';
-    const reRec=new RegExp('^(\\d\\.\\d\\.\\d\\.\\d\\.\\d{2}\\.\\d\\.\\d)\\s+(.*?)\\s+'+MONEY+'$');
-    const reF9=new RegExp('^(\\d{2})\\s*-\\s*(\\D+?)\\s+'+MONEY+'$');
-    const reF8=new RegExp('^(\\d{2})\\s+(\\D+?)\\s+'+MONEY+'\\s+'+MONEY+'\\s+'+MONEY+'$');
+    const rec={},recF={},despF={},fun9={},fun8={},nomeF={};let comTexto=0,mun=null;
+    const reRec=new RegExp('^(\\d\\.\\d\\.\\d\\.\\d\\.\\d{2}\\.\\d\\.\\d)\\s+(.*?)\\s+'+MONEY_RE+'$');
+    const reFonte=new RegExp('^([12]\\.\\d{3}\\.\\d{3})\\.\\d{4}\\s+(.*?)\\s+'+MONEY_RE+'$');
+    const reF9=new RegExp('^(\\d{2})\\s*-\\s*(\\D+?)\\s+'+MONEY_RE+'$');
+    const reF8=new RegExp('^(\\d{2})\\s+(\\D+?)\\s+'+MONEY_RE+'\\s+'+MONEY_RE+'\\s+'+MONEY_RE+'$');
     for(let i=1;i<=pdf.numPages;i++){
       if(i%10===1)statusA(`Lendo a página ${i} de ${pdf.numPages}…`,true);
       const ls=linhasPagina((await (await pdf.getPage(i)).getTextContent()).items);
       if(ls.join('').length>200)comTexto++;
       if(i===5&&comTexto===0)throw new Error('o PDF parece digitalizado (sem texto). Os anexos precisam ser o PDF gerado pelo sistema contábil.');
       const cab=ls.slice(0,10).join(' ').toUpperCase();
-      if(/ANEXO\s*2\b/.test(cab)&&/RECEITA/.test(cab)){
-        for(const l of ls){const m=l.match(reRec);if(m&&/^\d\.(?:\d\.0\.0|0\.0\.0)\.00\.0\.0$/.test(m[1])&&!rec[m[1]])rec[m[1]]={nome:m[2].replace(/\s+0$/,''),v:brl(m[3])}}
+      if(!mun){const m=cab.match(/MUNIC[ÍI]PIO\s*(?:DE\s+|:\s*)([A-ZÀ-Ú' ]+?)(?=\s+(?:FOLHA|ENTIDADE|OR[ÇC]AMENTO|EMISS|P[ÁA]GINA|SUM[ÁA]RIO|QUADRO|DEMONSTRATIVO|ESPECIFICA|RECEITA|DESPESA|PROGRAMA|FUN[ÇC]|ANEXO|\d)|\s*$)/);if(m)mun=m[1].trim()}
+      const ehRec=/RECEITA ESTIMADA|RECEITA PREVISTA|ANEXO\s*2\b[^]*RECEITA|RECEITA[^]*ANEXO\s*2\b/.test(cab);
+      const ehDesp=/DESPESA FIXADA|DETALHAMENTO D[AE]S? DESPESA/.test(cab);
+      if(ehRec)for(const l of ls){
+        let m=l.match(reRec);if(m&&/^\d\.(?:\d\.0\.0|0\.0\.0)\.00\.0\.0$/.test(m[1])&&!rec[m[1]])rec[m[1]]={nome:m[2].replace(/\s+0$/,''),v:valor(m[3])};
+        m=l.match(reFonte);if(m){recF[m[1]]=(recF[m[1]]||0)+valor(m[3]);nomeF[m[1]]=nomeF[m[1]]||m[2].trim()}
       }
-      if(/ANEXO\s*9\b/.test(cab)){
-        for(const l of ls){const m=l.match(reF9);if(m){(fun9[m[1]]=fun9[m[1]]||{nome:m[2].trim(),v:0}).v+=brl(m[3])}}
-      }
-      if(/ANEXO\s*8\b/.test(cab)){
-        for(const l of ls){const m=l.match(reF8);if(m){(fun8[m[1]]=fun8[m[1]]||{nome:m[2].trim(),v:0}).v+=brl(m[5])}}
-      }
+      if(ehDesp)for(const l of ls){const m=l.match(reFonte);if(m){despF[m[1]]=(despF[m[1]]||0)+valor(m[3]);nomeF[m[1]]=nomeF[m[1]]||m[2].trim()}}
+      if(/ANEXO\s*9\b/.test(cab))for(const l of ls){const m=l.match(reF9);if(m){(fun9[m[1]]=fun9[m[1]]||{nome:m[2].trim(),v:0}).v+=valor(m[3])}}
+      if(/ANEXO\s*8\b/.test(cab))for(const l of ls){const m=l.match(reF8);if(m){(fun8[m[1]]=fun8[m[1]]||{nome:m[2].trim(),v:0}).v+=valor(m[5])}}
     }
-    Object.assign(ANX,{arquivo:f.name,paginas:pdf.numPages,rec,fun:Object.keys(fun9).length?fun9:fun8,fonteFun:Object.keys(fun9).length?'Anexo 9':'Anexo 8'});
-    const ok=Object.keys(rec).length||Object.keys(ANX.fun).length;
-    statusA(`<span class="badge ${ok?'b-ok':'b-warn'}">${ok?'anexos lidos':'quadros não encontrados'}</span> ${esc(f.name)} · ${pdf.numPages} páginas`);
+    Object.assign(ANX,{arquivo:f.name,paginas:pdf.numPages,mun,rec,recF,despF,nomeF,fun:Object.keys(fun9).length?fun9:fun8,fonteFun:Object.keys(fun9).length?'Anexo 9':'Anexo 8'});
+    const ok=[rec,recF,despF,ANX.fun].some(o=>Object.keys(o).length);
+    statusA(`<span class="badge ${ok?'b-ok':'b-warn'}">${ok?'anexos lidos':'quadros não encontrados'}</span> ${esc(f.name)} · ${pdf.numPages} páginas${mun?' · '+esc(mun):''}`);
     mostrarAnexos();
   }catch(e){statusA(`<span class="badge b-bad">erro ao ler os anexos</span> ${esc(e.message)}`)}
 }
@@ -582,24 +588,41 @@ async function lerAnexos(f){
 function mostrarAnexos(){
   const el=document.getElementById('anx-res');
   if(!ANX.arquivo){el.innerHTML='';return}
+  const achou=[ANX.rec,ANX.recF,ANX.despF,ANX.fun].some(o=>Object.keys(o).length);
+  if(!achou){el.innerHTML='<div class="aviso">Não encontrei quadros reconhecíveis neste PDF. Procurei: receita por categoria (Anexo 2 ou Demonstrativo da Receita Estimada), receita e despesa por fonte de recursos (Demonstrativo da Despesa Fixada ou Quadro de Detalhamento da Despesa) e despesa por função (Anexo 9 ou 8). Se os anexos vierem de outro sistema contábil, envie o PDF para ajuste da leitura.</div>';return}
+  const hS=(S.dec||S.rec||S.desp||{}).h||{};
+  const munSic=semAcento(String(hS.mun||'').replace(/^\d+\s*-\s*/,''));
+  const munA=semAcento(ANX.mun);
+  const outroMun=!!(munA&&munSic&&!munA.startsWith(munSic)&&!munSic.startsWith(munA));
   const sicRec={},sicFun={};
   if(S.rec)for(const v of S.rec.rows){const m=String(v[0]).match(/^(\d\.\d\.\d\.\d\.\d{2}\.\d\.\d)\s*-\s*(.*)$/);if(m&&v.length>=5&&!(m[1] in sicRec))sicRec[m[1]]=num(v[1])}
   if(S.desp){const ctx={},vis=new Set();for(const v of S.desp.rows){const s=String(v[0]);
     if(s.startsWith('Órgao:'))ctx.o=s;if(s.startsWith('Unid.:'))ctx.u=s;
     const m=s.match(/^Função:\s*(\d+)/);if(m){const k=ctx.o+'|'+ctx.u+'|'+s;if(vis.has(k))continue;vis.add(k);const c=m[1].padStart(2,'0');sicFun[c]=(sicFun[c]||0)+num(v[1])}}}
-  const temRec=!!S.rec,temDesp=!!S.desp;let div=0;
-  const linha=(cod,nome,a,b,tem)=>{
+  const R=S.rec?PR('rec'):null,P=S.desp?PR('desp'):null;
+  const temRec=!!S.rec&&!outroMun,temDesp=!!S.desp&&!outroMun;let div=0;
+  const linha=(cod,nomeCel,a,b,tem)=>{
     const d=b==null?null:Math.round((a-b)*100)/100||0,ok=d!=null&&Math.abs(d)<0.01;if(tem&&!ok)div++;
-    const st=!tem?'<span class="note">carregue o SICOM</span>':b==null?'<span class="badge b-warn">não consta no SICOM</span>':ok?'<span class="badge b-ok">confere</span>':'<span class="badge b-bad">diverge</span>';
-    return `<tr class="${tem&&!ok?(b==null?'warn':'bad'):''}"><td>${cod}</td><td class="nome l" title="${esc(nome)}">${esc(nome)}</td><td>${fmt(a)}</td><td>${tem&&b!=null?fmt(b):'—'}</td><td>${d==null?'—':fmt(d)}</td><td class="l">${st}</td></tr>`};
-  const rc=Object.keys(ANX.rec).sort(),fc=Object.keys(ANX.fun).sort();
-  const tRec=rc.length?`<p class="note" style="margin:10px 0 4px"><b>Receita por categoria e origem</b> (Anexo 2 × previsão inicial do SICOM)</p><div class="tw"><table>${th([['Código','l'],['Descrição','l'],['Anexo da LOA'],['SICOM'],['Diferença'],['Situação','l']])}<tbody>${rc.map(c=>linha(c,ANX.rec[c].nome,ANX.rec[c].v,temRec?(sicRec[c]??null):null,temRec)).join('')}</tbody></table></div>`:'<p class="note">Anexo 2 (receita) não encontrado no PDF.</p>';
-  const totA=fc.reduce((a,c)=>a+ANX.fun[c].v,0),totS=Object.values(sicFun).reduce((a,x)=>a+x,0);
-  const tFun=fc.length?`<p class="note" style="margin:14px 0 4px"><b>Despesa fixada por função</b> (${ANX.fonteFun} × valor fixado no SICOM)</p><div class="tw"><table>${th([['Função','l'],['Descrição','l'],['Anexo da LOA'],['SICOM'],['Diferença'],['Situação','l']])}<tbody>${fc.map(c=>linha(c,ANX.fun[c].nome,ANX.fun[c].v,temDesp?(sicFun[c]??null):null,temDesp)).join('')}</tbody><tfoot><tr><td>Total</td><td></td><td>${fmt(totA)}</td><td>${temDesp?fmt(totS):'—'}</td><td>${temDesp?fmt(totA-totS):'—'}</td><td></td></tr></tfoot></table></div>`:'<p class="note">Anexo 9/8 (despesa por função) não encontrado no PDF.</p>';
-  const resumo=!(temRec||temDesp)?'<div class="aviso">Carregue as planilhas do SICOM para conferir os anexos.</div>'
+    const st=!tem?`<span class="note">${outroMun?'outro município':'carregue o SICOM'}</span>`:b==null?'<span class="badge b-warn">não consta no SICOM</span>':ok?'<span class="badge b-ok">confere</span>':'<span class="badge b-bad">diverge</span>';
+    return `<tr class="${tem&&!ok?(b==null?'warn':'bad'):''}"><td>${cod}</td>${nomeCel}<td>${fmt(a)}</td><td>${tem&&b!=null?fmt(b):'—'}</td><td>${d==null?'—':fmt(d)}</td><td class="l">${st}</td></tr>`};
+  const celNome=n=>`<td class="nome l" title="${esc(n)}">${esc(n)}</td>`;
+  const tabela=(titulo,cab1,linhas,tot)=>`<p class="note" style="margin:14px 0 4px"><b>${titulo}</b></p><div class="tw"><table>${th([[cab1,'l'],['Descrição','l'],['Anexo da LOA'],['SICOM'],['Diferença'],['Situação','l']])}<tbody>${linhas}</tbody>${tot||''}</table></div>`;
+  const rodape=(a,b,tem)=>`<tfoot><tr><td>Total</td><td></td><td>${fmt(a)}</td><td>${tem?fmt(b):'—'}</td><td>${tem?fmt(Math.round((a-b)*100)/100||0):'—'}</td><td></td></tr></tfoot>`;
+  const soma=o=>Object.values(o).reduce((a,x)=>a+(typeof x==='number'?x:x.v),0);
+  let html='';
+  const rc=Object.keys(ANX.rec).sort();
+  if(rc.length)html+=tabela('Receita por categoria e origem (anexo × previsão inicial do SICOM)','Código',rc.map(c=>linha(c,celNome(ANX.rec[c].nome),ANX.rec[c].v,temRec?(sicRec[c]??null):null,temRec)).join(''));
+  const rf=Object.keys(ANX.recF).sort();
+  if(rf.length){const sic=R?R.prev:{};html+=tabela('Receita prevista por fonte de recursos (anexo × previsão inicial do SICOM)','Fonte',rf.map(f=>linha(f,descFonte(f,(R&&R.nome[f])||ANX.nomeF[f]||''),ANX.recF[f],temRec?(sic[f]??null):null,temRec)).join(''),rodape(soma(ANX.recF),soma(sic),temRec))}
+  const df=Object.keys(ANX.despF).sort();
+  if(df.length){const sic=P?P.FX:{};html+=tabela('Despesa fixada por fonte de recursos (anexo × valor fixado no SICOM)','Fonte',df.map(f=>linha(f,descFonte(f,(P&&P.nome[f])||(R&&R.nome[f])||ANX.nomeF[f]||''),ANX.despF[f],temDesp?(sic[f]??null):null,temDesp)).join(''),rodape(soma(ANX.despF),soma(sic),temDesp))}
+  const fc=Object.keys(ANX.fun).sort();
+  if(fc.length)html+=tabela(`Despesa fixada por função (${ANX.fonteFun} × valor fixado no SICOM)`,'Função',fc.map(c=>linha(c,celNome(ANX.fun[c].nome),ANX.fun[c].v,temDesp?(sicFun[c]??null):null,temDesp)).join(''),rodape(soma(ANX.fun),soma(sicFun),temDesp));
+  const resumo=outroMun?`<div class="aviso"><b>Município diferente:</b> os anexos são de <b>${esc(ANX.mun)}</b> e as planilhas do SICOM carregadas são de <b>${esc(hS.mun)}</b>. A comparação não foi feita.</div>`
+    :!(temRec||temDesp)?'<div class="aviso">Carregue as planilhas do SICOM para conferir os anexos.</div>'
     :div?`<div class="aviso"><b>${div} divergência(s)</b> entre os anexos da LOA aprovada e o que foi informado ao SICOM. Se o SICOM estiver diferente da lei, os testes do TCE partem de uma base errada.</div>`
     :'<div class="aviso ok">Os quadros dos anexos conferem com o SICOM.</div>';
-  el.innerHTML=resumo+tRec+tFun;
+  el.innerHTML=resumo+html;
 }
 
 function extrairLoa(t){
