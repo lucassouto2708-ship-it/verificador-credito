@@ -866,7 +866,7 @@ function parseDec(rows){
   const add=(o,f,x)=>{o[f]=(o[f]||0)+num(x)};
   for(const v of rows){
     const s=String(v[0]);
-    if(/^\d{4,7}$/.test(s)&&v.length>=10){
+    if(v.length>=10&&/^\d[\d./-]*$/.test(s)&&/^\d+\s*-/.test(String(v[2]))&&/^\d+\s*-/.test(String(v[5]))){
       cur={num:s,data:v[1],tipo:String(v[2]),lei:String(v[3]),leinum:String(v[4]),origem:String(v[5]),valor:num(v[6]),acr:{},red:{}};
       decs.push(cur);mode='acr';add(cur.acr,v[8],v[9]);continue;
     }
