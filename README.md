@@ -15,4 +15,6 @@ Página estática que reproduz os testes do item 2 (Créditos Orçamentários e 
 
 Os arquivos são lidos no próprio navegador; nada é enviado a servidor.
 
+O município carregado fica salvo neste navegador (planilhas, LOA e anexos) e pode ser reaberto com um clique na lista "Salvos neste navegador". Para apagar, use o × ao lado do município.
+
 **Não faça commit de planilhas de clientes neste repositório.**
