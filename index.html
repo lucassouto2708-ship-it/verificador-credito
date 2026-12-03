@@ -430,9 +430,22 @@ const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agos
 const fmt=x=>(x||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const num=x=>typeof x==='number'?x:parseFloat(String(x).replace(/\./g,'').replace(',','.'))||0;
 const S={};          // parsed reports by type
-const inputs={sup:{},lao:{}};
-try{Object.assign(inputs,JSON.parse(localStorage.getItem('vc-inputs')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('vc-inputs',JSON.stringify(inputs))}catch(e){}};
+// Valores digitados (superávit, valor autorizado das leis) ficam guardados no navegador
+// separados por município e exercício: "3105905 - Barroso|2026" → {sup:{}, lao:{}}
+const STORE_KEY='vc-inputs-v2';
+let STORE={};try{STORE=JSON.parse(localStorage.getItem(STORE_KEY)||'{}')||{}}catch(e){}
+try{localStorage.removeItem('vc-inputs')}catch(e){} // formato antigo, sem município: descartado
+let CTX=null,inputs={sup:{},lao:{}};
+const save=()=>{if(!CTX)return;STORE[CTX]=inputs;try{localStorage.setItem(STORE_KEY,JSON.stringify(STORE))}catch(e){}};
+function chaveMun(){const h=(S.dec||S.rec||S.desp||{}).h;return h&&h.mun?`${h.mun}|${h.ex||''}`:null}
+function atualizarContexto(){
+  const k=chaveMun();if(k===CTX)return;
+  CTX=k;inputs=k?(STORE[k]=STORE[k]||{sup:{},lao:{}}):{sup:{},lao:{}};
+  inputs.sup=inputs.sup||{};inputs.lao=inputs.lao||{};
+}
+const nomeMunSic=()=>String(((S.dec||S.rec||S.desp||{}).h||{}).mun||'').replace(/^\d+\s*-\s*/,'');
+// null = não dá para comparar; true/false = mesmo município ou não
+function mesmoMun(a,b){const x=semAcento(a),y=semAcento(b);if(!x||!y)return null;return x.startsWith(y)||y.startsWith(x)}
 
 const drop=document.getElementById('drop'),inp=document.getElementById('inp');
 document.getElementById('tema').onclick=()=>{
@@ -504,11 +517,8 @@ async function lerLoa(f){
       if(LOA.pct!=null&&LOA.despesa!=null&&/entra\s+em\s+vigor/i.test(texto))break;
     }
     if(ocr)await ocr.terminate();
-    LOA.arquivo=f.name;LOA.texto=texto;LOA.ocr=usouOcr;
-    if(LOA.pct!=null){
-      const p=document.getElementById('pct');
-      p.value=String(LOA.pct);p.dispatchEvent(new Event('input'));
-    }
+    LOA.arquivo=f.name;LOA.texto=texto;LOA.ocr=usouOcr;LOA.aplicou=false;
+    sincronizarLimiteLoa();
     status(`<span class="badge ${LOA.pct!=null?'b-ok':'b-warn'}">${LOA.pct!=null?'LOA lida':'percentual não encontrado'}</span> ${f.name}${usouOcr?' · lida por OCR':''}`);
     document.getElementById('tab-loa').classList.toggle('ok',LOA.pct!=null);
     mostrarLoa();
@@ -637,6 +647,11 @@ function extrairLoa(t){
     if(p){r.pct=parseFloat(p[1].replace(',','.'));r.trecho=T.slice(Math.max(0,i-60),i+trecho.indexOf(p[0])+p[0].length+40).replace(/\s+/g,' ').trim()}
   }
   r.regras=regrasLoa(T);
+  const cand={};
+  for(const m of T.matchAll(/(?:munic[íi]pio|c[âa]mara\s+municipal|prefeitura\s+municipal)\s+de\s+([A-ZÀ-Ú][A-Za-zÀ-ú']+(?: (?:d[aeo]s? )?[A-ZÀ-Ú][A-Za-zÀ-ú']+){0,3})/gi)){
+    const n=m[1].trim(),k=semAcento(n);(cand[k]=cand[k]||{n,c:0}).c++}
+  const melhor=Object.values(cand).sort((a,b)=>b.c-a.c)[0];
+  r.mun=melhor?melhor.n:null;
   return r;
 }
 
@@ -675,6 +690,14 @@ function regrasLoa(T){
   return achadas;
 }
 
+// Aplica o percentual da LOA no teste 2.1 só quando a LOA é do mesmo município das planilhas.
+// Se a LOA for de outro município, retira o percentual que ela mesma tinha preenchido.
+function sincronizarLimiteLoa(){
+  const p=document.getElementById('pct');if(!LOA.arquivo||LOA.pct==null)return;
+  const cm=mesmoMun(LOA.mun,nomeMunSic());
+  if(cm===false){if(LOA.aplicou&&p.value===String(LOA.pct))p.value='';LOA.aplicou=false;return}
+  if(!LOA.aplicou&&(p.value===''||p.value===String(LOA.pct))){p.value=String(LOA.pct);LOA.aplicou=true}
+}
 function mostrarLoa(){
   const el=document.getElementById('loa-res');
   if(!LOA.arquivo){el.innerHTML='';return}
@@ -688,12 +711,14 @@ function mostrarLoa(){
   const c3=LOA.despesa!=null&&despSic!=null?Math.abs(LOA.despesa-despSic)<0.01:null;
   const c4=LOA.receita!=null&&baseSic!=null?Math.abs(LOA.receita-baseSic)<0.01:null;
   const v=x=>x==null?'<span class="note">não encontrado</span>':x;
-  el.innerHTML=`<dl class="dl">
+  const cm=mesmoMun(LOA.mun,nomeMunSic());
+  el.innerHTML=`${cm===false?`<div class="aviso" style="margin-bottom:10px"><b>Município diferente:</b> esta LOA é de <b>${esc(LOA.mun)}</b> e as planilhas do SICOM são de <b>${esc(nomeMunSic())}</b>. O percentual dela não foi aplicado no teste 2.1.</div>`:''}<dl class="dl">
+    <dt>Município</dt><dd>${v(LOA.mun?esc(LOA.mun):null)}</dd><div class="chkc">${chk(cm,cm===null?'':cm?'mesmo município do SICOM':'outro município')}</div>
     <dt>Lei</dt><dd>${v(LOA.lei?'nº '+LOA.lei+(LOA.dataLei?', de '+LOA.dataLei:''):null)}</dd><div class="chkc">${chk(c1,c1===null?'':c1?'mesma lei dos decretos':'lei diferente dos decretos')}</div>
     <dt>Exercício</dt><dd>${v(LOA.ex)}</dd><div class="chkc">${chk(c2)}</div>
     <dt>Receita estimada</dt><dd>${v(LOA.receita!=null?'R$ '+fmt(LOA.receita):null)}</dd><div class="chkc">${chk(c4,c4===null?'':c4?'igual ao SICOM':'SICOM: R$ '+fmt(baseSic))}</div>
     <dt>Despesa fixada</dt><dd>${v(LOA.despesa!=null?'R$ '+fmt(LOA.despesa):null)}</dd><div class="chkc">${chk(c3,c3===null?'':c3?'igual ao SICOM':'SICOM: R$ '+fmt(despSic))}</div>
-    <dt>Limite para créditos suplementares</dt><dd>${v(LOA.pct!=null?String(LOA.pct).replace('.',',')+'%':null)}</dd><div class="chkc">${LOA.pct!=null?'<span class="badge b-ok">aplicado no teste 2.1</span>':'<span class="badge b-warn">digite no campo do resumo</span>'}</div>
+    <dt>Limite para créditos suplementares</dt><dd>${v(LOA.pct!=null?String(LOA.pct).replace('.',',')+'%':null)}</dd><div class="chkc">${LOA.pct==null?'<span class="badge b-warn">digite no campo do teste 2.1</span>':cm===false?'<span class="badge b-bad">não aplicado: outro município</span>':'<span class="badge b-ok">aplicado no teste 2.1</span>'}</div>
   </dl>
   ${LOA.trecho?`<div class="trecho">“…${LOA.trecho}…”</div>`:''}
   ${(LOA.regras||[]).length?`<p class="note" style="margin:12px 0 0"><b>Regras sobre créditos suplementares encontradas no texto</b>, para revisar:</p><ul class="regras">${LOA.regras.map(r=>`<li class="${r.info?'info':''}"><b>${r.tipo}${r.valor?': '+r.valor:''}</b>${r.trecho?`<div class="trecho">“…${esc(r.trecho)}…”</div>`:''}</li>`).join('')}</ul>`:'<div class="aviso ok">Nenhuma regra de exclusão do limite encontrada no texto da lei.</div>'}
@@ -753,6 +778,7 @@ async function handle(files){
       const rows=rowsOf(wb),t=detect(rows);
       if(!t){S['?'+f.name]={file:f.name,err:'formato não reconhecido'};continue}
       S[t]={file:f.name,rows,h:header(rows)};
+      atualizarContexto();
       if(t==='sup'){
         S.sup.map=parseSup(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}));
         inputs.sup={};save();
@@ -878,6 +904,7 @@ function render(){
   const fl=document.getElementById('files');
   fl.innerHTML=['dec','rec','desp','sup'].map(t=>`<div class="file ${S[t]?'ok':''}"><div class="st"><i class="dot"></i>${NOMES[t]}<a class="ir" href="${LINKS[t].url}" target="_blank" rel="noopener" title="Abrir no portal: ${esc(LINKS[t].caminho)}">Abrir no SICOM<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div>${S[t]?`<span class="fn" title="${esc(S[t].file)}">${esc(S[t].file)}</span>`:`<span class="note">${t==='sup'?'opcional · exercício anterior':'aguardando'}</span><span class="cam">${esc(LINKS[t].caminho)}</span>`}</div>`).join('')
     +Object.keys(S).filter(k=>k[0]==='?'||k==='prev').map(k=>`<div class="file ${S[k].err?'err':''}"><div class="st"><i class="dot"></i>${S[k].file}</div><span class="note">${S[k].err||NOMES[k]}</span></div>`).join('');
+  atualizarContexto();sincronizarLimiteLoa();
   if(!(S.dec&&S.rec&&S.desp)){document.getElementById('out').classList.add('hide');return}
   document.getElementById('out').classList.remove('hide');
 
@@ -942,7 +969,9 @@ function render(){
   const lim=pct?baseLoa*pct/100:null;
   document.getElementById('s21').innerHTML=`<p class="result">Créditos suplementares abertos com base na LOA: <b>R$ ${fmt(usoLoa)}</b> = <b>${(usoLoa/baseLoa*100).toFixed(2).replace('.',',')}%</b> da despesa fixada (R$ ${fmt(baseLoa)}).
    ${lim===null?'<span class="badge b-warn">informe o limite % acima</span>':usoLoa<=lim?`<span class="badge b-ok">dentro do limite de ${pct}% (R$ ${fmt(lim)})</span>`:`<span class="badge b-bad">ACIMA do limite de ${pct}% (R$ ${fmt(lim)}) em R$ ${fmt(usoLoa-lim)}</span>`}</p>`;
-  if(LOA.arquivo){
+  if(LOA.arquivo&&mesmoMun(LOA.mun,nomeMunSic())===false){
+    document.getElementById('s21').innerHTML+=`<div class="aviso"><b>LOA de outro município:</b> a LOA carregada é de <b>${esc(LOA.mun)}</b>, mas as planilhas são de <b>${esc(nomeMunSic())}</b>. O percentual dela não foi usado; carregue a LOA do município certo ou digite o limite.</div>`;
+  }else if(LOA.arquivo){
     const ex=(LOA.regras||[]).filter(r=>!r.info),ldo=(LOA.regras||[]).some(r=>r.info);
     document.getElementById('s21').innerHTML+=ex.length
       ?`<div class="aviso"><b>Atenção:</b> a LOA${LOA.lei?' nº '+LOA.lei:''} traz regras que podem tirar créditos do limite ou criar autorizações com teto próprio (${[...new Set(ex.map(r=>r.tipo))].join('; ')}). O cálculo acima conta <b>todos</b> os créditos suplementares autorizados pela LOA. Confira as regras na aba LOA antes de concluir.</div>`
