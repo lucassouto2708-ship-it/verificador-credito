@@ -253,6 +253,11 @@ b.pos{color:var(--ok)} b.neg{color:var(--err)}
 .incerto .panel-b>:not(.nc):not(.params-sec){opacity:.6}
 .incerto .panel-b>:not(.nc):hover,.incerto .panel-b>:not(.nc):focus-within{opacity:1}
 .kpi.kpi-nc .v{color:var(--mut);text-decoration:line-through;text-decoration-thickness:1px}
+.mud-h{font-size:13px;font-weight:600;margin:16px 0 6px}
+.mud-l{font-size:13px;margin:10px 0 0;line-height:1.9}
+td.mud-nome{color:var(--mut);font-size:12px}
+.fld-in{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mut)}
+.fld-in select{height:30px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);font:inherit;padding:0 8px}
 .aviso{margin-top:10px;border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line));background:var(--warn-soft);border-radius:var(--r);padding:8px 12px;font-size:13px}
 .aviso.ok{border-color:color-mix(in srgb,var(--ok) 30%,var(--line));background:var(--ok-soft)}
 .aviso b{font-weight:600}
@@ -441,6 +446,12 @@ table td.zero b{font-weight:400}
   <div class="panel-h"><h2 id="h-res">Resumo da verificação</h2><span class="ref">Clique num teste para ver o detalhe</span>
     <div class="acoes"><button id="pdf" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>Gerar relatório em PDF</button></div></div>
   <div class="kpis" id="kpis"></div>
+</section>
+
+<section class="panel hide" id="mudou" aria-labelledby="h-mud">
+  <div class="panel-h"><h2 id="h-mud">O que mudou desde a análise anterior</h2><span class="ref" id="mud-ref"></span>
+    <div class="acoes"><label class="fld fld-in" for="mud-sel">Comparar com <select id="mud-sel"></select></label></div></div>
+  <div class="panel-b" id="mud-b"></div>
 </section>
 
 <section class="panel" aria-labelledby="h-21">
@@ -1226,6 +1237,9 @@ function render(){
   ];
   for(const x of TESTES)if(falhasDe(CF,x.c).length){x.b=['b-warn','não confiável: leitura falhou'];x.nc=true}
   window.RES.testes=TESTES;
+  const decMap={};for(const d of decs){const o=(decMap[d.num]=decMap[d.num]||{v:0,data:d.data});o.v+=d.valor}
+  Object.assign(window.RES,{f231:vis,f232:r232,excF:exc,incNums:[...new Set(inc.map(d=>d.num))],decMap});
+  mostrarMudancas();
   document.getElementById('kpis').innerHTML=TESTES.map(x=>`<a class="kpi${x.nc?' kpi-nc':''}" href="#${x.id}"><div class="l"><span class="code">${x.c}</span>${x.t}</div><div class="v">${x.v}</div><div class="s">${x.s}</div><span class="badge ${x.b[0]}">${x.b[1]}</span></a>`).join('');
 }
 render();
@@ -1246,9 +1260,78 @@ async function salvarMunicipio(){
     const arquivos={};for(const t of ['dec','rec','desp','sup'])if(S[t]&&S[t].buf)arquivos[t]={nome:S[t].file,buf:S[t].buf};
     const loa=LOA.arquivo&&mesmoMun(LOA.mun,nomeMunSic())!==false?JSON.parse(JSON.stringify(LOA)):null;
     const anx=ANX.arquivo&&mesmoMun(ANX.mun,nomeMunSic())!==false?JSON.parse(JSON.stringify(ANX)):null;
-    await DB.put({chave:k,mun:h.mun,ex:h.ex,per:h.per,hist:h.hist,salvoEm:Date.now(),arquivos,loa,anx});
-    listarSalvos();
+    // Histórico: a foto dos resultados da remessa anterior é guardada quando chega uma remessa diferente
+    const ant=await DB.get(k),mesma=f=>f&&f.hist===h.hist&&f.per===h.per;
+    let historico=(ant&&ant.historico)||[];
+    if(ant&&ant.foto&&!mesma(ant.foto))historico=[...historico.filter(f=>!(f.hist===ant.foto.hist&&f.per===ant.foto.per)),ant.foto];
+    historico=historico.filter(f=>!mesma(f)).sort((a,b)=>ordemFoto(a)-ordemFoto(b)).slice(-12);
+    await DB.put({chave:k,mun:h.mun,ex:h.ex,per:h.per,hist:h.hist,salvoEm:Date.now(),arquivos,loa,anx,foto:fotoAtual(),historico});
+    listarSalvos();mostrarMudancas();
   }catch(e){console.warn('não foi possível salvar o município no navegador',e)}
+}
+// ---------- Comparação com a análise anterior ----------
+const RANK={'b-ok':0,'b-warn':1,'b-bad':2};
+const dataNum=d=>{const m=String(d||'').match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?+(m[3]+m[2]+m[1]):0};
+const ordemFoto=f=>dataNum(f.hist)*100+(MESES.indexOf(String(f.mes||'').toLowerCase())+1);
+function fotoAtual(){
+  const X=window.RES;if(!X||!X.testes)return null;
+  const fs=l=>Object.fromEntries((l||[]).filter(r=>r.C!=null&&r.C>0.005).map(r=>[r.f,{C:r.C,G:r.G}]));
+  return{per:X.h.per,hist:X.h.hist,mes:ultimoMes(X.h.per),em:Date.now(),testes:X.testes.map(t=>({c:t.c,t:t.t,v:t.v,b:t.b})),
+    f231:fs(X.f231),f232:fs(X.f232),exc:X.excF,inc:X.incNums,dec:X.decMap,G:X.G,C:X.C,Gsup:X.Gsup,usoLoa:X.usoLoa,totEsp:X.totEsp};
+}
+function compararFotos(a,b){
+  const rot=f=>`${esc(f.mes||'')} (remessa ${esc(f.hist||'—')})`;
+  const muda=(ra,rb)=>rb<ra?'<span class="badge b-ok">melhorou</span>':rb>ra?'<span class="badge b-bad">piorou</span>':'';
+  // testes
+  let h=`<div class="tw"><table>${th([['Teste','l'],['Antes: '+rot(a),'l'],['Agora: '+rot(b),'l'],['Mudança','l']])}<tbody>${b.testes.map(t=>{const o=a.testes.find(x=>x.c===t.c)||{v:'—',b:['','—']};
+    const nv=v=>{const x=String(v).replace(/[^\d,.-]/g,'');return x?num(x):null},va=nv(o.v),vb=nv(t.v),pior=['2.3.1','2.3.2','2.4','2.5'].includes(t.c);
+    const m=muda(RANK[o.b[0]]??1,RANK[t.b[0]]??1)||(o.v===t.v?'<span class="note">igual</span>'
+      :pior&&va!=null&&vb!=null&&vb>va?'<span class="badge b-bad">piorou: valor maior</span>':pior&&va!=null&&vb!=null&&vb<va?'<span class="badge b-ok">melhorou: valor menor</span>':'<span class="note">valor mudou</span>');
+    return `<tr><td class="l"><span class="code">${t.c}</span> ${esc(t.t)}</td><td class="l">${esc(o.v)} <span class="badge ${o.b[0]}">${esc(o.b[1])}</span></td><td class="l">${esc(t.v)} <span class="badge ${t.b[0]}">${esc(t.b[1])}</span></td><td class="l">${m}</td></tr>`}).join('')}</tbody></table></div>`;
+  // fontes com crédito sem recurso
+  const fontes=(ka,kb,tit)=>{const A=a[ka]||{},B=b[kb]||{},fs=[...new Set([...Object.keys(A),...Object.keys(B)])].sort();
+    if(!fs.length)return '';
+    const sit=f=>{const x=A[f],y=B[f],gx=x?x.G:0,gy=y?y.G:0,cx=x?x.C:0,cy=y?y.C:0;
+      if(!y)return '<span class="badge b-ok">resolvida</span>';if(!x)return gy>0.005?'<span class="badge b-bad">nova irregular</span>':'<span class="badge b-warn">nova sem lastro</span>';
+      if(gy-gx>0.005)return '<span class="badge b-bad">irregular aumentou</span>';if(gx-gy>0.005)return '<span class="badge b-ok">irregular diminuiu</span>';
+      if(cy-cx>0.005)return '<span class="badge b-warn">sem lastro aumentou</span>';if(cx-cy>0.005)return '<span class="badge b-ok">sem lastro diminuiu</span>';return '<span class="note">igual</span>'};
+    return `<h3 class="mud-h">${tit}</h3><div class="tw"><table>${th([['Fonte','l'],['Descrição','l'],['Sem recurso (C) antes'],['agora'],['Irregular (G) antes'],['agora'],['Situação','l']])}<tbody>${fs.map(f=>{const x=A[f]||{},y=B[f]||{};
+      return `<tr><td>${f}</td><td class="l mud-nome">${esc(areaFonte(f).a)}</td><td>${fmt(x.C)}</td><td>${fmt(y.C)}</td><td>${fmt(x.G)}</td><td><b>${fmt(y.G)}</b></td><td class="l">${sit(f)}</td></tr>`}).join('')}</tbody></table></div>`};
+  h+=fontes('f231','f231','2.3.1 · fontes com crédito por excesso sem recurso');
+  h+=fontes('f232','f232','2.3.2 · fontes com crédito por superávit sem recurso');
+  // 2.4 e 2.5
+  const lista=(xa,xb,tit,nomeItem)=>{const A=new Set(xa||[]),B=new Set(xb||[]),nov=[...B].filter(x=>!A.has(x)),res=[...A].filter(x=>!B.has(x));
+    if(!nov.length&&!res.length)return '';
+    return `<p class="mud-l"><b>${tit}:</b> ${nov.length?`<span class="badge b-bad">${nov.length} ${nomeItem} nov${nov.length>1?'os':'o'}</span> ${nov.map(esc).join(', ')}`:''} ${res.length?`<span class="badge b-ok">${res.length} resolvid${res.length>1?'os':'o'}</span> ${res.map(esc).join(', ')}`:''}</p>`};
+  h+=lista(a.exc,b.exc,'2.4 · fontes com empenho acima da dotação','fonte(s)');
+  h+=lista(a.inc,b.inc,'2.5 · decretos com fontes incompatíveis','decreto(s)');
+  // decretos novos, alterados e que sumiram
+  const DA=a.dec||{},DB_=b.dec||{};
+  const nov=Object.keys(DB_).filter(k=>!(k in DA)),alt=Object.keys(DB_).filter(k=>k in DA&&Math.abs(DA[k].v-DB_[k].v)>0.005),sum=Object.keys(DA).filter(k=>!(k in DB_));
+  const tDec=(ks,cols,lin)=>`<div class="tw"><table>${th(cols)}<tbody>${ks.map(lin).join('')}</tbody></table></div>`;
+  h+=`<h3 class="mud-h">Decretos</h3><p class="mud-l"><b>${nov.length}</b> decreto(s) novo(s) desde a análise anterior${nov.length?`, somando <b>R$ ${fmt(nov.reduce((t,k)=>t+DB_[k].v,0))}</b>`:''}.</p>`;
+  if(nov.length)h+=`<details class="df-lista"><summary>Ver os decretos novos</summary>${tDec(nov,[['Decreto','l'],['Data','l'],['Valor aberto']],k=>`<tr><td class="l"><b>${esc(k)}</b></td><td class="l">${esc(DB_[k].data)}</td><td>${fmt(DB_[k].v)}</td></tr>`)}</details>`;
+  if(alt.length||sum.length)h+=`<div class="aviso"><b>Possível retificação:</b> ${alt.length?`${alt.length} decreto(s) mudaram de valor`:''}${alt.length&&sum.length?' e ':''}${sum.length?`${sum.length} decreto(s) da remessa anterior não aparecem nesta`:''}. Confira se foram retificados ou excluídos no SICOM.</div>`
+    +tDec([...alt,...sum],[['Decreto','l'],['Data','l'],['Valor antes'],['Valor agora'],['Situação','l']],k=>`<tr class="warn"><td class="l"><b>${esc(k)}</b></td><td class="l">${esc((DB_[k]||DA[k]).data)}</td><td>${fmt(DA[k].v)}</td><td>${k in DB_?fmt(DB_[k].v):'—'}</td><td class="l">${k in DB_?'valor alterado':'não aparece mais'}</td></tr>`);
+  return h;
+}
+let MUD_SEL=null;
+async function mostrarMudancas(){
+  const el=document.getElementById('mudou'),X=window.RES;
+  try{
+    if(!X||!X.testes||!CTX||!(S.dec&&S.rec&&S.desp)){el.classList.add('hide');return}
+    const r=await DB.get(CTX),atual=fotoAtual();
+    const todas=[...((r&&r.historico)||[]),...(r&&r.foto?[r.foto]:[])];
+    const ant=todas.filter(f=>ordemFoto(f)<ordemFoto(atual)).sort((a,b)=>ordemFoto(b)-ordemFoto(a));
+    if(!ant.length){el.classList.add('hide');return}
+    const sel=document.getElementById('mud-sel');
+    const idx=Math.min(Math.max(0,ant.findIndex(f=>f.hist+'|'+f.per===MUD_SEL)),ant.length-1);
+    sel.innerHTML=ant.map((f,i)=>`<option value="${i}"${i===idx?' selected':''}>${esc(f.mes)} · remessa ${esc(f.hist||'—')}</option>`).join('');
+    sel.onchange=()=>{const f=ant[+sel.value];MUD_SEL=f.hist+'|'+f.per;mostrarMudancas()};
+    document.getElementById('mud-ref').textContent=`${ant.length} análise(s) anterior(es) salva(s) neste navegador`;
+    document.getElementById('mud-b').innerHTML=compararFotos(ant[idx],atual);
+    el.classList.remove('hide');
+  }catch(e){el.classList.add('hide')}
 }
 async function listarSalvos(){
   const el=document.getElementById('salvos');
@@ -1326,6 +1409,7 @@ function montarRelatorio(){
   </div>
   <p class="pr-nota">Arquivos: ${arqs}${LOA.arquivo?' · LOA: '+esc(LOA.arquivo):''}${ANX.arquivo?' · Anexos: '+esc(ANX.arquivo):''}</p>
   ${sec('','Resumo','',`<div class="tw"><table>${th([['Teste','l'],['O que verifica','l'],['Resultado','l'],['Situação','l']])}<tbody>${linhas.map(l=>`<tr><td>${l[0]}</td><td class="l">${l[1]}</td><td class="l">${l[2]}</td><td class="l">${l[3]}</td></tr>`).join('')}</tbody></table></div>`)}
+  ${!document.getElementById('mudou').classList.contains('hide')?sec('','O que mudou desde a análise anterior','',`<p class="pr-nota" style="margin:0 0 6px">Comparado com: ${esc(document.querySelector('#mud-sel option:checked')?.textContent||'')}</p>`+limpa(document.getElementById('mud-b'))):''}
   ${sec('2.1','Limite da LOA e leis específicas','art. 42 da Lei 4.320/64',nc('21')+limpa(document.getElementById('s21'))+(Object.values(inputs.lao||{}).some(v=>v)?`<p class="pr-nota" style="margin:8px 0 4px"><b>Créditos autorizados por leis específicas</b></p><div class="tw">${limpa(document.getElementById('tlao'))}</div>`:`<p class="pr-nota" style="margin:8px 0 0">Créditos autorizados por leis específicas: ${document.querySelectorAll('#tlao tbody tr').length} lei(s); valores autorizados não informados, por isso não foram comparados.</p>`),true)}
   ${sec('2.2','Créditos especiais','art. 42 da Lei 4.320/64',nc('22')+limpa(document.getElementById('s22')))}
   ${sec('2.3.1','Excesso de arrecadação','art. 43 da Lei 4.320/64 c/c art. 8º, parágrafo único, da LRF',nc('231')+`<p class="pr-nota" style="margin:0 0 6px">A = arrecadado − previsão inicial · C = B − A, se positivo · F = D − E · G = C − F, limitado ao empenhado. Linhas em vermelho: valor irregular; em amarelo: crédito ainda sem lastro. Abaixo de cada fonte com crédito sem lastro: os decretos, a receita e as dotações que formam os números.</p><div class="tw">${limpa(document.getElementById('t231'))}</div>${limpa(document.getElementById('acoes231'))}`,true)}

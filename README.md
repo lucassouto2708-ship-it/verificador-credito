@@ -20,6 +20,8 @@ Página estática que reproduz os testes do item 2 (Créditos Orçamentários e 
 
 Os arquivos são lidos no próprio navegador; nada é enviado a servidor.
 
+Ao carregar uma remessa mais nova de um município já salvo, aparece o painel **"O que mudou desde a análise anterior"**: situação de cada teste antes e agora, fontes que entraram ou saíram da irregularidade, decretos novos e decretos que mudaram de valor ou sumiram (possível retificação). As últimas 12 análises de cada município ficam guardadas para comparação.
+
 O município carregado fica salvo neste navegador (planilhas, LOA e anexos) e pode ser reaberto com um clique na lista "Salvos neste navegador". Para apagar, use o × ao lado do município.
 
 **Não faça commit de planilhas de clientes neste repositório.**
