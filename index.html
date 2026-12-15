@@ -246,7 +246,8 @@ b.pos{color:var(--ok)} b.neg{color:var(--err)}
 /* Resultado não confiável: a conferência da leitura falhou num ponto que afeta o teste */
 .naoconf{border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:var(--warn-soft);border-radius:var(--r);padding:10px 12px;margin-bottom:12px;font-size:13px}
 .naoconf details{margin-top:6px}
-.naoconf summary,.df-lista summary{list-style-position:inside}
+.naoconf summary,.df-lista summary,.aviso.dados summary{list-style-position:inside}
+.aviso.dados{margin:0 0 12px}.aviso.dados summary{cursor:pointer}.aviso.dados .tw{margin-top:6px;background:var(--surface)}
 .naoconf summary{cursor:pointer;font-weight:500}
 .naoconf .tw{margin-top:6px;background:var(--surface)}
 .incerto .panel-b>:not(.nc):not(.params-sec){opacity:.6}
@@ -963,16 +964,19 @@ function confere(R,P,decs){
     onde:'Compare os decretos da fonte (UC08) com as colunas Acréscimo e Redução do Comparativo da Despesa (UC04). Se a página leu certo, a diferença está nos próprios dados enviados ao SICOM.'});
   const fr=new Set([...Object.keys(B),...Object.keys(R.atu).filter(f=>!ig(R.atu[f],R.prev[f]))]);
   const ruimR=[...fr].filter(f=>!ig((R.atu[f]||0)-(R.prev[f]||0),B[f]||0)).sort();
-  add(!ruimR.length,'Créditos por excesso × aumento da previsão da receita, por fonte'+(ruimR.length?' ('+ruimR.slice(0,4).join(', ')+(ruimR.length>4?'…':'')+')':''),['2.3.1'],{fontes:ruimR,
+  // Não é verificação de leitura: muitos municípios abrem crédito por excesso sem atualizar a previsão da receita
+  // (14 de 39 municípios mineiros na comparação com o SICONFI). O 2.3.1 usa a previsão inicial, então isso não muda o resultado.
+  const dados=[];
+  if(ruimR.length)dados.push({txt:'A previsão atualizada da receita não acompanha os créditos por excesso em '+ruimR.length+' fonte(s)',fontes:ruimR,
     det:tab(['Fonte','Créditos por excesso (decretos)','Previsão atualizada − inicial (receita)','Diferença'],ruimR.map(f=>[f,fmt(B[f]),fmt((R.atu[f]||0)-(R.prev[f]||0)),fmt((B[f]||0)-((R.atu[f]||0)-(R.prev[f]||0)))])),
-    onde:'Cada crédito por excesso deveria aumentar a previsão atualizada da receita da mesma fonte. Compare os decretos de origem "2-Excesso" (UC08) com o Comparativo da Receita (UC06).'});
+    onde:'Cada crédito por excesso costuma vir acompanhado do aumento da previsão da receita da mesma fonte. Compare os decretos de origem "2-Excesso" (UC08) com a coluna "Previsão Atualizada" do Comparativo da Receita (UC06).'});
   if(S.sup&&S.sup.map._total!=null)add(ig(soma(S.sup.map),S.sup.map._total),'Superávit: soma das fontes × total do quadro',['2.3.2'],{det:dif(soma(S.sup.map),S.sup.map._total),onde:'Quadro do Superávit/Déficit Financeiro (UC07): linha "Total".'});
   const an=decs.filter(d=>parseInt(d.origem)===3),anRuim=an.filter(d=>!ig(soma(d.red),d.valor)||!ig(soma(d.acr),d.valor));
   if(an.length)add(!anRuim.length,'Anulações: valor reduzido = valor suplementado em cada decreto'+(anRuim.length?' ('+anRuim.slice(0,4).map(d=>d.num).join(', ')+')':''),['2.5'],{
     det:tab(['Decreto','Valor aberto','Acréscimos lidos','Reduções lidas'],anRuim.map(d=>[esc(d.num),fmt(d.valor),fmt(soma(d.acr)),fmt(soma(d.red))])),onde:'Decretos de Alterações (UC08): procure cada decreto pelo número.'});
   const falhas=t.filter(x=>!x.ok);
   const lista=t.map(x=>(x.ok?'✔ ':'✖ ')+x.txt).join('\n');
-  t.falhas=falhas;
+  t.falhas=falhas;t.dados=dados;
   t.html=falhas.length
     ?`<span class="badge b-bad" title="${esc(lista)}">Conferência da leitura: ${falhas.length} de ${t.length} falharam</span>`+falhas.map(x=>`<span class="badge b-bad">${esc(x.txt)}</span>`).join('')
     :`<span class="badge b-ok" title="${esc(lista)}">Leitura conferida: ${t.length} de ${t.length} verificações</span>`;
@@ -980,6 +984,10 @@ function confere(R,P,decs){
 }
 // Falhas da conferência que atingem um teste: o resultado do teste fica marcado como não confiável
 const falhasDe=(CF,teste)=>CF.falhas.filter(x=>x.afeta.includes(teste));
+// Avisos sobre os dados do município (não bloqueiam o resultado)
+function avisoDados(CF){
+  return CF.dados.map(x=>`<details class="aviso dados"><summary><b>Dados do município:</b> ${esc(x.txt)}. Não muda o resultado do 2.3.1, que usa a previsão inicial; vale conferir se a previsão foi atualizada nos decretos.</summary><p class="note" style="margin:6px 0">${esc(x.onde)}</p>${x.det}</details>`).join('');
+}
 function avisoLeitura(CF,teste){
   const fl=falhasDe(CF,teste);if(!fl.length)return '';
   return `<div class="naoconf" role="alert"><div class="nc-h"><b>Resultado não confiável.</b> ${fl.length===1?'Uma verificação da leitura falhou':fl.length+' verificações da leitura falharam'} e ${fl.length===1?'ela afeta':'elas afetam'} este teste. Pode ser erro de leitura da página ou dados divergentes no próprio SICOM. Confira os pontos abaixo antes de usar o resultado.</div>`
@@ -1099,7 +1107,7 @@ function render(){
   const duv=teste=>new Set(falhasDe(CF,teste).flatMap(x=>x.fontes||[]));
   const selo=(f,set)=>set.has(f)?' <span class="badge b-warn" title="A conferência da leitura não bate nesta fonte">conferir leitura</span>':'';
   for(const[t,id]of[['2.1','21'],['2.2','22'],['2.3.1','231'],['2.3.2','232'],['2.4','24'],['2.5','25']]){
-    document.getElementById('nc'+id).innerHTML=avisoLeitura(CF,t);
+    document.getElementById('nc'+id).innerHTML=avisoLeitura(CF,t)+(t==='2.3.1'?avisoDados(CF):'');
     document.querySelector(`[aria-labelledby="h-${id}"]`).classList.toggle('incerto',falhasDe(CF,t).length>0);
   }
   document.getElementById('meta').innerHTML=
@@ -1296,7 +1304,7 @@ function montarRelatorio(){
     c.querySelectorAll('.so-tela,tr.det-row[hidden]:not([data-prob])').forEach(e=>e.remove());
     c.querySelectorAll('tr.det-row').forEach(e=>e.hidden=false);
     c.querySelectorAll('.exp').forEach(b=>b.replaceWith(b.textContent));
-    c.querySelectorAll('.naoconf summary').forEach(s=>{const p=document.createElement('p');p.className='pr-nota';p.innerHTML='<b>'+esc(s.textContent)+'</b>';s.replaceWith(p)});
+    c.querySelectorAll('.naoconf summary,.aviso.dados summary').forEach(s=>{const p=document.createElement('p');p.className='pr-nota';p.innerHTML='<b>'+esc(s.textContent)+'</b>';s.replaceWith(p)});
     c.querySelectorAll('details').forEach(d=>{const s=d.querySelector('summary');if(s&&/texto extraído/i.test(s.textContent))d.remove();else{d.open=true;s&&s.remove()}});
     c.querySelectorAll('[title]').forEach(e=>e.removeAttribute('title'));
     return c.outerHTML};
