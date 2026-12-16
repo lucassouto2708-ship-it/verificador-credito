@@ -24,4 +24,14 @@ Ao carregar uma remessa mais nova de um município já salvo, aparece o painel *
 
 O município carregado fica salvo neste navegador (planilhas, LOA e anexos) e pode ser reaberto com um clique na lista "Salvos neste navegador". Para apagar, use o × ao lado do município.
 
+## Testes automáticos
+
+A pasta `testes/` tem um município fictício ("Cidade Teste") no mesmo layout das planilhas do SICOM, com os casos difíceis já vistos em municípios reais (decretos de número curto, decreto com duas origens, atos administrativos, linha de fonte repetida, anulação entre fontes etc.). O teste carrega essas planilhas na página e confere cada resultado contra valores calculados à mão. Roda sozinho no GitHub a cada envio (aba **Actions**); para rodar no computador:
+
+```
+npm install
+npx playwright install chromium
+npm test
+```
+
 **Não faça commit de planilhas de clientes neste repositório.**
