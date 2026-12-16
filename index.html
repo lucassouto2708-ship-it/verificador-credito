@@ -476,7 +476,7 @@ table td.zero b{font-weight:400}
   <div class="panel-b">
     <div class="nc" id="nc231"></div>
     <div class="params-sec"><label class="chk"><input type="checkbox" id="proj"> Projetar a receita até dezembro <span class="note">(arrecadado × 12 ÷ meses do período)</span></label></div>
-    <p class="desc"><code>A</code> = arrecadado − previsão inicial · <code>C</code> = B − A, se positivo · <code>F</code> = D − E · <code>G</code> = C − F, limitado ao empenhado. <b>G</b> é o valor que o TCE considera irregular. Todas as fontes desta tabela são recursos do exercício (código 1.xxx). <b>Clique no código da fonte</b> para ver os decretos, a receita e as dotações que formam os números.</p>
+    <p class="desc"><code>A</code> = arrecadado − previsão inicial · <code>C</code> = B − A, se positivo · <code>F</code> = D − E · <code>G</code> = C − F, limitado ao empenhado e ao próprio C. <b>G</b> é o valor que o TCE considera irregular. Todas as fontes desta tabela são recursos do exercício (código 1.xxx). <b>Clique no código da fonte</b> para ver os decretos, a receita e as dotações que formam os números.</p>
     <div class="tw"><table id="t231"></table></div>
     <div class="legend"><span><i style="background:var(--err)"></i>Valor irregular (G &gt; 0)</span><span><i style="background:var(--warn)"></i>Crédito ainda sem lastro (C &gt; 0)</span></div>
     <div id="acoes231"></div>
@@ -1135,7 +1135,7 @@ function render(){
   const fontes=[...new Set([...Object.keys(B),...Object.keys(P.D).filter(f=>f[0]==='1')])].sort();
   const rows=fontes.map(f=>{
     const prev=R.prev[f]||0,real=R.real[f]||0,realU=proj?real*12/meses:real;
-    const A=realU-prev,b=B[f]||0,C=Math.max(0,b-Math.max(A,0)),D=P.D[f]||0,E=P.E[f]||0,F=D-E,G=Math.max(0,Math.min(C-F,E));
+    const A=realU-prev,b=B[f]||0,C=Math.max(0,b-Math.max(A,0)),D=P.D[f]||0,E=P.E[f]||0,F=D-E,G=Math.max(0,Math.min(C-F,E,C));
     return{f,nome:nome(f),prev,real:realU,A,B:b,C,D,E,F,G,L:P.LQ[f]||0,Areal:real-prev};
   });
   last231=rows;
@@ -1157,7 +1157,7 @@ function render(){
     if(dig!==undefined&&dig!==''){sv=dig;orig='digitado'}
     else if(SM){sv=f in SM?fmt(SM[f]):'0,00';orig=f in SM?'balanço':'fora do quadro'}
     else{faltaSup++;return{f,b,D,E,F,sv:'',A:null,C:null,G:null,saldo:null,orig:''}}
-    const A=num(sv),C=Math.max(0,b-Math.max(A,0)),G=Math.max(0,Math.min(C-F,E));Gsup+=G;return{f,b,D,E,F,sv,A,C,G,saldo:A-b,orig,L:P.LQ[f]||0};
+    const A=num(sv),C=Math.max(0,b-Math.max(A,0)),G=Math.max(0,Math.min(C-F,E,C));Gsup+=G;return{f,b,D,E,F,sv,A,C,G,saldo:A-b,orig,L:P.LQ[f]||0};
   });
   const d232=duv('2.3.2');
   const ORIG={'balanço':'<span class="note">balanço</span>','digitado':'<span class="badge b-warn">digitado</span>','fora do quadro':'<span class="badge b-bad">sem superávit no quadro</span>'};
@@ -1206,11 +1206,11 @@ function render(){
   // ---- 2.4
   const exc=Object.keys(P.D).filter(f=>(P.E[f]||0)-(P.D[f]||0)>0.005);const d24=duv('2.4');
   const ordExc=(a,b)=>(b.E-b.D)-(a.E-a.D);
-  document.getElementById('s24').innerHTML=exc.length?`<span class="badge b-bad">${exc.length} fonte(s) com empenho acima da dotação</span><div class="tw"><table>${th([['Fonte','l'],['Descrição','l'],['Dotação'],['Empenhado'],['Excedente']])}<tbody>${exc.map(f=>`<tr class="bad"><td>${btnDet('24-'+f,f)}${selo(f,d24)}</td>${descFonte(f,nome(f))}<td>${fmt(P.D[f])}</td><td>${fmt(P.E[f])}</td><td>${fmt(P.E[f]-P.D[f])}</td></tr>`
+  document.getElementById('s24').innerHTML=(exc.length?`<span class="badge b-bad">${exc.length} fonte(s) com empenho acima da dotação</span><div class="tw"><table>${th([['Fonte','l'],['Descrição','l'],['Dotação'],['Empenhado'],['Excedente']])}<tbody>${exc.map(f=>`<tr class="bad"><td>${btnDet('24-'+f,f)}${selo(f,d24)}</td>${descFonte(f,nome(f))}<td>${fmt(P.D[f])}</td><td>${fmt(P.E[f])}</td><td>${fmt(P.E[f]-P.D[f])}</td></tr>`
       +linhaDet('24-'+f,5,blocoDet('Dotações da fonte','Comparativo da Despesa (UC04): filtre pela fonte. Ordem: maior excedente primeiro.',tabDotacoes((P.fic[f]||[]).filter(x=>x.D||x.E),ordExc)),true)).join('')}</tbody></table></div>`
-    :'<span class="badge b-ok">Regular</span> Nenhuma fonte com empenho acima da dotação atualizada.'
-    +(()=>{const fx=Object.entries(P.fic).flatMap(([f,l])=>l.filter(x=>x.E-x.D>0.005).map(x=>({...x,f}))).filter(x=>!exc.includes(x.f));
-      return fx.length?`<div class="aviso"><b>${fx.length} dotaç${fx.length>1?'ões':'ão'} com empenho acima da própria dotação</b>, mas compensad${fx.length>1?'as':'a'} por saldo de outras dotações da mesma fonte. O teste acima é feito por fonte; confira se o TCE apontaria estes casos.</div><div class="tw" style="margin-top:8px"><table>${th([['Fonte','l'],['Ação · unidade · natureza da despesa','l'],['Dotação atualizada'],['Empenhado'],['Excedente']])}<tbody>${fx.sort(ordExc).map(x=>`<tr class="warn"><td>${x.f}</td><td class="l cam"><b>${esc(x.acao||'—')}</b><span>${esc(x.uni||x.org)} · ${esc(x.nat)}</span></td><td>${fmt(x.D)}</td><td>${fmt(x.E)}</td><td>${fmt(x.E-x.D)}</td></tr>`).join('')}</tbody></table></div>`:''})();
+    :'<span class="badge b-ok">Regular</span> Nenhuma fonte com empenho acima da dotação atualizada.')
+    +((()=>{const fx=Object.entries(P.fic).flatMap(([f,l])=>l.filter(x=>x.E-x.D>0.005).map(x=>({...x,f}))).filter(x=>!exc.includes(x.f));
+      return fx.length?`<div class="aviso"><b>${fx.length} dotaç${fx.length>1?'ões':'ão'} com empenho acima da própria dotação</b>, mas compensad${fx.length>1?'as':'a'} por saldo de outras dotações da mesma fonte. O teste acima é feito por fonte; confira se o TCE apontaria estes casos.</div><div class="tw" style="margin-top:8px"><table>${th([['Fonte','l'],['Ação · unidade · natureza da despesa','l'],['Dotação atualizada'],['Empenhado'],['Excedente']])}<tbody>${fx.sort(ordExc).map(x=>`<tr class="warn"><td>${x.f}</td><td class="l cam"><b>${esc(x.acao||'—')}</b><span>${esc(x.uni||x.org)} · ${esc(x.nat)}</span></td><td>${fmt(x.D)}</td><td>${fmt(x.E)}</td><td>${fmt(x.E-x.D)}</td></tr>`).join('')}</tbody></table></div>`:''})());
 
   // ---- 2.5
   const inc=decs.filter(d=>Object.keys(d.red).length&&[...new Set([...Object.keys(d.acr),...Object.keys(d.red)])].some(f=>Math.abs((d.acr[f]||0)-(d.red[f]||0))>0.005));
@@ -1412,7 +1412,7 @@ function montarRelatorio(){
   ${!document.getElementById('mudou').classList.contains('hide')?sec('','O que mudou desde a análise anterior','',`<p class="pr-nota" style="margin:0 0 6px">Comparado com: ${esc(document.querySelector('#mud-sel option:checked')?.textContent||'')}</p>`+limpa(document.getElementById('mud-b'))):''}
   ${sec('2.1','Limite da LOA e leis específicas','art. 42 da Lei 4.320/64',nc('21')+limpa(document.getElementById('s21'))+(Object.values(inputs.lao||{}).some(v=>v)?`<p class="pr-nota" style="margin:8px 0 4px"><b>Créditos autorizados por leis específicas</b></p><div class="tw">${limpa(document.getElementById('tlao'))}</div>`:`<p class="pr-nota" style="margin:8px 0 0">Créditos autorizados por leis específicas: ${document.querySelectorAll('#tlao tbody tr').length} lei(s); valores autorizados não informados, por isso não foram comparados.</p>`),true)}
   ${sec('2.2','Créditos especiais','art. 42 da Lei 4.320/64',nc('22')+limpa(document.getElementById('s22')))}
-  ${sec('2.3.1','Excesso de arrecadação','art. 43 da Lei 4.320/64 c/c art. 8º, parágrafo único, da LRF',nc('231')+`<p class="pr-nota" style="margin:0 0 6px">A = arrecadado − previsão inicial · C = B − A, se positivo · F = D − E · G = C − F, limitado ao empenhado. Linhas em vermelho: valor irregular; em amarelo: crédito ainda sem lastro. Abaixo de cada fonte com crédito sem lastro: os decretos, a receita e as dotações que formam os números.</p><div class="tw">${limpa(document.getElementById('t231'))}</div>${limpa(document.getElementById('acoes231'))}`,true)}
+  ${sec('2.3.1','Excesso de arrecadação','art. 43 da Lei 4.320/64 c/c art. 8º, parágrafo único, da LRF',nc('231')+`<p class="pr-nota" style="margin:0 0 6px">A = arrecadado − previsão inicial · C = B − A, se positivo · F = D − E · G = C − F, limitado ao empenhado e ao próprio C. Linhas em vermelho: valor irregular; em amarelo: crédito ainda sem lastro. Abaixo de cada fonte com crédito sem lastro: os decretos, a receita e as dotações que formam os números.</p><div class="tw">${limpa(document.getElementById('t231'))}</div>${limpa(document.getElementById('acoes231'))}`,true)}
   ${sec('2.3.2','Superávit financeiro','art. 43 da Lei 4.320/64',nc('232')+`<p class="pr-nota" style="margin:0 0 6px">Superávit de cada fonte conforme o Quadro do Superávit/Déficit Financeiro do Balanço Patrimonial do exercício anterior.</p><div class="tw">${limpa(document.getElementById('t232'))}</div>${limpa(document.getElementById('acoes232'))}`,true)}
   ${sec('2.4','Empenho além da dotação, por fonte','art. 59 da Lei 4.320/64',nc('24')+limpa(document.getElementById('s24')))}
   ${sec('2.5','Fontes incompatíveis nos decretos','Consulta TCE-MG 932477',nc('25')+limpa(document.getElementById('s25')))}
@@ -1422,7 +1422,7 @@ function montarRelatorio(){
     <p><b>Fonte dos dados.</b> Relatórios exportados do SICOM/Fiscalizando com o TCE: Decretos de Alterações Orçamentárias, Comparativo da Receita Prevista com a Realizada, Comparativo da Despesa Fixada com a Executada e Quadro do Superávit/Déficit Financeiro do exercício anterior.</p>
     <p><b>2.1</b> Soma dos créditos suplementares abertos com base na LOA, comparada ao percentual autorizado sobre a despesa fixada. Créditos autorizados por leis específicas são comparados ao valor de cada lei.</p>
     <p><b>2.2</b> Cada crédito especial deve estar vinculado a lei específica, e o total aberto não pode passar do valor autorizado.</p>
-    <p><b>2.3.1</b> Por fonte: excesso (A) = receita arrecadada − previsão inicial; créditos sem recurso (C) = créditos por excesso (B) − A; irregular (G) = C − saldo a empenhar (F), limitado ao empenhado.</p>
+    <p><b>2.3.1</b> Por fonte: excesso (A) = receita arrecadada − previsão inicial; créditos sem recurso (C) = créditos por excesso (B) − A; irregular (G) = C − saldo a empenhar (F), limitado ao empenhado e ao próprio C (o empenho acima da dotação é tratado no 2.4).</p>
     <p><b>2.3.2</b> Mesmo cálculo, usando como recurso o superávit financeiro da fonte apurado no balanço do exercício anterior.</p>
     <p><b>2.4</b> Empenhado comparado à dotação atualizada de cada fonte.</p>
     <p><b>2.5</b> Em decretos com redução de dotação (anulação, transposição), o valor reduzido deve estar na mesma fonte do valor suplementado.</p>
