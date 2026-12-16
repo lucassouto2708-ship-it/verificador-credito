@@ -35,11 +35,7 @@
     { nome: 'Decretos',  ano: ANO,     caminhos: ['Modulo_AM/RelatoriosComuns/UC08-ConsultarDecretos-RL'] },
     { nome: 'Receita',   ano: ANO,     caminhos: ['Modulo_AM/RelatoriosComuns/UC06-CompReceita_Arvore-RL'] },
     { nome: 'Despesa',   ano: ANO,     caminhos: ['Modulo_AM/RelatoriosComuns/UC04-Despesas-RL'] },
-    // O módulo do superávit não apareceu na captura; testamos os prováveis e guardamos o que funcionar.
-    { nome: 'Superavit', ano: ANO_SUP, caminhos: [
-        'DCASP', 'Modulo_DCASP', 'Modulo_BL', 'Modulo_BALANCO', 'Modulo_BP', 'Modulo_DC', 'Modulo_CI',
-        'Modulo_PCA', 'Modulo_AM', 'Modulo_IP', 'Modulo_LRF', 'Modulo_DCA', 'Modulo_BALANCETE', 'Modulo_CONTABIL',
-      ].map(m => m + '/RelatoriosComuns/UC07-ConsultarBalancoPatrimonialSupDefFin') },
+    { nome: 'Superavit', ano: ANO_SUP, caminhos: ['Modulo_DCASP/RelatoriosComuns/UC07-ConsultarBalancoPatrimonialSupDefFin'] },
   ];
 
   const espera = ms => new Promise(r => setTimeout(r, ms));
@@ -78,14 +74,8 @@
           const blob = await r.blob();
           if (!r.ok || blob.size < 2000) { erro = `exportação falhou (HTTP ${r.status}, ${blob.size} bytes)`; continue; }
           salvar(blob, `${mun} - ${rel.nome} ${rel.ano}.xlsx`);
-          if (rel.caminhos.length > 1) { console.log(`%cSuperávit encontrado em: ${cam}`, 'color:#0a0'); rel.caminhos = [cam]; }
           ok = true; break;
         } catch (e) { erro = String(e); }
-      }
-      if (!ok && rel.caminhos.length > 1) {
-        // Nenhum candidato funcionou: não insiste nos outros municípios.
-        rel.caminhos = [];
-        console.log('%cNão achei o caminho do superávit. Abra-o no portal e me mande o endereço do relatório (veja o passo a passo).', 'color:#c60');
       }
       resumo.push({ municipio: mun, relatorio: `${rel.nome} ${rel.ano}`, resultado: ok ? 'baixado' : 'ERRO: ' + erro });
       console.log(`${ok ? '✔' : '✘'} ${mun} – ${rel.nome} ${rel.ano}${ok ? '' : ' – ' + erro}`);
