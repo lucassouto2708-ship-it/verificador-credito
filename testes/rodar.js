@@ -66,6 +66,21 @@ async function teste(nome, fn) {
     await p.fill('#pct', '');
   });
   await teste('Lista dos decretos contados no limite', async () => contem(await texto('#s21'), 'Ver os 3 decretos contados no limite', '2.1'));
+  await teste('Leitura da LOA: "créditos adicionais suplementares", "estima a receita e fixa a despesa", letras soltas e acento separado', async () => {
+    // Texto fictício no formato que o pdf.js devolve para algumas leis: letras separadas ("D E"),
+    // cabeçalho de página no meio da frase e "é" gravado como e + acento.
+    const r = await p.evaluate(() => extrairLoa(
+      'PREFEITURA MUNICIPAL DE CIDADE TESTE Estado de Minas Gerais LEI ORDINÁRIA N .º 77 , D E 5 D E DEZEMBRO DE 2025 . ' +
+      'Art. 1º - O Orçamento geral do município de Cidade Teste, para o exercício de 2026, estima a receita e fixa a despesa em R$ 1.190.000,00 (um milhão). ' +
+      'Art. 4º - Fica o Poder Executivo autorizado a proceder à abertura de créditos adicionais suplementares até o valor correspondente ' +
+      '5 PREFEITURA MUNICIPAL DE CIDADE TESTE Estado de Minas Gerais a 25% (vinte e cinco por cento) do total do Orçamento. ' +
+      'Art. 5º - Fica autorizado a abrir cre\u0301dito suplementar por excesso de arrecadação na fonte. Parágrafo único - Os Decretos de ' +
+      'Transposições não integrarão o limite estabelecido no artigo 4º. Art. 6º - Revogam-se as disposições em contrário.'));
+    igual(r.lei, '77', 'número da lei'); igual(r.dataLei, '5 DE DEZEMBRO DE 2025', 'data da lei');
+    igual(r.receita, 1190000, 'receita'); igual(r.despesa, 1190000, 'despesa'); igual(r.pct, 25, 'percentual');
+    igual(r.mun, 'CIDADE TESTE', 'município');
+    contem(r.regras.map(x => x.tipo).join('|'), 'Créditos que não integram o limite', 'regras');
+  });
 
   console.log('\n2.2 · Créditos especiais');
   await teste('R$ 15.000 em 2 decretos; 1 sem lei específica (007006, aberto pela LOA)', async () => {

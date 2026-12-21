@@ -721,20 +721,23 @@ function mostrarAnexos(){
 }
 
 function extrairLoa(t){
-  const r={},T=t.replace(/[ \t]+/g,' ');let m;
-  if(m=T.match(/LEI\s*(?:MUNICIPAL\s*)?N[º°o.\s]*\s*([\d.]{3,7})\s*,?\s*DE\s*(\d{1,2}\s*(?:º\s*)?DE\s*[A-Za-zçÇ]+\s*DE\s*\d{4})/i)){r.lei=m[1];r.dataLei=m[2].replace(/\s+/g,' ')}
+  // NFC: alguns PDFs gravam o acento separado da letra (e + ´), o que quebra as buscas por "crédito".
+  const r={},T=t.normalize('NFC').replace(/[ \t]+/g,' ');let m;
+  if(m=T.match(/LEI\s*(?:ORDIN[ÁA]RIA\s*|COMPLEMENTAR\s*)?(?:MUNICIPAL\s*)?N[º°o.\s]*\s*([\d.]{1,7})\s*,?\s*D\s?E\s*(\d{1,2}\s*(?:º\s*)?D\s?E\s*[A-Za-zçÇ]+\s*D\s?E\s*\d{4})/i)){r.lei=m[1];r.dataLei=m[2].replace(/\bD\s?E\b/gi,'DE').replace(/\s+/g,' ')}
   if(m=T.match(/exerc[ií]cio\s+(?:financeiro\s+)?de\s+(\d{4})/i))r.ex=m[1];
   if(m=T.match(/receita[^.]{0,40}?estimada\s+em\s+R\$\s*([\d.]+,\d{2})/i))r.receita=brl(m[1]);
   if(m=T.match(/despesa[^.]{0,40}?fixada\s+em\s+R\$\s*([\d.]+,\d{2})/i))r.despesa=brl(m[1]);
-  const i=T.search(/cr[ée]ditos?\s+suplementares/i);
+  // Forma comum no art. 1º: "estima a receita e fixa a despesa em R$ ..." (um valor para as duas)
+  if((r.receita==null||r.despesa==null)&&(m=T.match(/estima\s+a\s+receita\s+e\s+fixa\s+a\s+despesa[^.]{0,40}?em\s+R\$\s*([\d.]+,\d{2})/i))){if(r.receita==null)r.receita=brl(m[1]);if(r.despesa==null)r.despesa=brl(m[1])}
+  const i=T.search(/cr[ée]ditos?\s+(?:adicionais\s+)?suplementar(?:es)?/i);
   if(i>=0){
-    const trecho=T.slice(i,i+400),p=trecho.match(/(\d{1,3}(?:,\d{1,2})?)\s*%/);
+    const trecho=T.slice(i,i+600),p=trecho.match(/(\d{1,3}(?:,\d{1,2})?)\s*%/);
     if(p){r.pct=parseFloat(p[1].replace(',','.'));r.trecho=T.slice(Math.max(0,i-60),i+trecho.indexOf(p[0])+p[0].length+40).replace(/\s+/g,' ').trim()}
   }
   r.regras=regrasLoa(T);
   const cand={};
   for(const m of T.matchAll(/(?:munic[íi]pio|c[âa]mara\s+municipal|prefeitura\s+municipal)\s+de\s+([A-ZÀ-Ú][A-Za-zÀ-ú']+(?: (?:d[aeo]s? )?[A-ZÀ-Ú][A-Za-zÀ-ú']+){0,3})/gi)){
-    const n=m[1].trim(),k=semAcento(n);(cand[k]=cand[k]||{n,c:0}).c++}
+    const n=m[1].replace(/\s+Estado\b.*$/i,'').trim(),k=semAcento(n);(cand[k]=cand[k]||{n,c:0}).c++}
   const melhor=Object.values(cand).sort((a,b)=>b.c-a.c)[0];
   r.mun=melhor?melhor.n:null;
   return r;
@@ -743,6 +746,7 @@ function extrairLoa(t){
 const REGRAS=[
   {re:/n[ãa]o\s+onera(?:ndo|r[áa]?|m|r[ãa]o)?\s+(?:o\s+)?(?:referido\s+|presente\s+|citado\s+)?(?:limite|percentual)/i,t:'Créditos que não oneram o limite'},
   {re:/n[ãa]o\s+(?:se\s+computa|ser[ãa]o?\s+computad|ser[áa]\s+computad|entra(?:r[ãa]o|m)?\s+n[oa]\s+(?:c[áa]lculo|c[ôo]mputo))/i,t:'Créditos não computados no limite'},
+  {re:/n[ãa]o\s+integrar(?:[ãa]o|[áa]|em)\s+o\s+(?:referido\s+|citado\s+)?(?:limite|percentual)/i,t:'Créditos que não integram o limite'},
   {re:/independentemente\s+d[oe]\s+(?:referido\s+|citado\s+)?(?:limite|percentual)/i,t:'Autorização independente do limite'},
   {re:/exclu(?:[ií]d[oa]s?|indo|ir|em-se|i-se)\b[^.;]{0,100}(?:limite|percentual)|(?:limite|percentual)[^.;]{0,100}exclu(?:[ií]d[oa]s?|indo|em-se|i-se)\b/i,t:'Exclusões do limite'},
   {re:/al[ée]m\s+d[oe]\s+(?:referido\s+|citado\s+)?(?:limite|percentual)/i,t:'Autorização além do limite'},
@@ -750,7 +754,7 @@ const REGRAS=[
   {re:/Lei\s+de\s+Diretrizes\s+Or[çc]ament[áa]rias|\bLDO\b/i,t:'O limite remete à LDO',info:true},
 ];
 function regrasLoa(T){
-  const achadas=[],vistos=new Set(),pcts=new Set(),rx=/cr[ée]ditos?\s+(?:adicionais\s+)?suplementares/gi;let m;
+  const achadas=[],vistos=new Set(),pcts=new Set(),rx=/cr[ée]ditos?\s+(?:adicionais\s+)?suplementar(?:es)?/gi;let m;
   while(m=rx.exec(T)){
     const resto=T.slice(m.index+20,m.index+1600),fim=resto.search(/\bArt(?:igo)?\.?\s*\d+\s*[º°o]/);
     const jan=T.slice(Math.max(0,m.index-150),m.index+20+(fim>=0?fim:resto.length));
@@ -792,7 +796,7 @@ function mostrarLoa(){
   if(S.rec)baseSic=Object.values(PR('rec').prev).reduce((a,x)=>a+x,0);
   let despSic=null;if(S.desp){const t=PR('desp').tot;if(t)despSic=t.FX}
   const L=LOA.lei?LOA.lei.replace(/\D/g,''):null;
-  const c1=L&&leiSic?L===leiSic:null, c2=LOA.ex&&exSic?LOA.ex===String(exSic).trim():null;
+  const c1=L&&leiSic?L.replace(/^0+/,'')===leiSic.replace(/^0+/,''):null, c2=LOA.ex&&exSic?LOA.ex===String(exSic).trim():null;
   const c3=LOA.despesa!=null&&despSic!=null?Math.abs(LOA.despesa-despSic)<0.01:null;
   const c4=LOA.receita!=null&&baseSic!=null?Math.abs(LOA.receita-baseSic)<0.01:null;
   const v=x=>x==null?'<span class="note">não encontrado</span>':x;
